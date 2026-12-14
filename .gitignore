@@ -1,0 +1,12 @@
+node_modules
+dist
+*.local
+.env*
+.DS_Store
+plan.md
+changes.md
+test-report.md
+*.tsbuildinfo
+.wrangler
+.dev.vars*
+!.dev.vars.example
