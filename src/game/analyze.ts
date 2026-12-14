@@ -17,15 +17,15 @@ export type Earned = { id: string; testId: number; date: string }
 export type Analysis = { results: TestResult[]; xp: number; level: LevelInfo; earned: Earned[] }
 
 export const ACHIEVEMENTS = [
-  { id: 'first', jp: '初めて', name: 'First Steps', desc: 'Complete your first test' },
+  { id: 'first', jp: '初回', name: 'First Steps', desc: 'Complete your first test' },
   { id: 'sweep', jp: '満点', name: 'Section Sweep', desc: 'Full marks in any section' },
   { id: 'flawless', jp: '完璧', name: 'Flawless', desc: 'Perfect score on a whole test' },
   { id: 'allround', jp: '万能', name: 'All-Rounder', desc: 'Score 70%+ in every section' },
-  { id: 'pb', jp: '自己ベスト', name: 'Personal Best', desc: 'Beat your own highest total' },
+  { id: 'pb', jp: '最高', name: 'Personal Best', desc: 'Beat your own highest total' },
   { id: 'climb3', jp: '上昇', name: 'On the Rise', desc: 'Improve three tests in a row' },
   { id: 'comeback', jp: '逆転', name: 'Comeback', desc: 'Gain 3+ points right after a drop' },
   { id: 'win', jp: '勝利', name: 'Friendly Win', desc: 'Outscore your partner in a test' },
-  { id: 'tie', jp: '引き分け', name: 'Dead Heat', desc: 'Tie with your partner' },
+  { id: 'tie', jp: '分け', name: 'Dead Heat', desc: 'Tie with your partner' },
   { id: 'streak3', jp: '皆勤', name: 'Regular', desc: 'Attend three tests in a row' },
   { id: 'tests5', jp: '五回', name: 'Five Tests', desc: 'Complete 5 tests' },
   { id: 'tests10', jp: '十回', name: 'Ten Tests', desc: 'Complete 10 tests' },
@@ -80,7 +80,7 @@ export function analyze(
     if (prev && total > prev.total) add('Beat last time', Math.min(10, 2 * (total - prev.total)))
     if (partnerTotal !== undefined && total > partnerTotal) add('Beat partner', 3)
     attendedRun++
-    if (attendedRun > 1) add(`${attendedRun}-test streak`, Math.min(5, attendedRun - 1) * 2)
+    if (attendedRun > 1) add(`${attendedRun}-test streak`, Math.min(3, attendedRun - 1) * 2)
 
     const gained = total + bonuses.reduce((n, b) => n + b.xp, 0)
     xp += gained
@@ -119,3 +119,14 @@ export const totalsOf = (tests: Test[], studentId: number): PartnerTotals =>
       return m.length ? [[t.id, m.reduce((n, s) => n + s.value, 0)] as [number, number]] : []
     }),
   )
+
+/** For each test, the best total among all students other than `studentId`. */
+export const partnerMap = (tests: Test[], studentId: number): PartnerTotals => {
+  const out: PartnerTotals = new Map()
+  for (const t of tests) {
+    const by = new Map<number, number>()
+    for (const s of t.scores) if (s.studentId !== studentId) by.set(s.studentId, (by.get(s.studentId) ?? 0) + s.value)
+    if (by.size) out.set(t.id, Math.max(...by.values()))
+  }
+  return out
+}

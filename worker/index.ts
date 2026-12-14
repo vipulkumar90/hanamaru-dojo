@@ -1,5 +1,6 @@
 import { hashPin, hmac, randomPin, verifyPin } from './crypto'
 import { clearCookie, makeCookie, readSession, type Session } from './session'
+import { analyze, partnerMap } from '../src/game/analyze'
 import type { Board, SaveBody, Template, Test } from '../src/game/types'
 
 const COLORS = ['#2f4a7a', '#5b7a3a', '#a4532f', '#6b4a7a']
@@ -88,6 +89,7 @@ async function board(env: Env, s: Session): Promise<Board> {
     tests: full.map((t) => ({ ...t, scores: t.scores.filter((r) => r.studentId === sid) })),
     peers: students.filter((x) => x.id !== sid).map((p) => ({
       ...p,
+      ...((a) => ({ xp: a.xp, level: a.level.level }))(analyze(full, tpls, p.id, partnerMap(full, p.id))),
       totals: full.flatMap((t) => {
         const mine = t.scores.filter((r) => r.studentId === p.id)
         return mine.length ? [{ testId: t.id, date: t.date, total: mine.reduce((n, r) => n + r.value, 0) }] : []
