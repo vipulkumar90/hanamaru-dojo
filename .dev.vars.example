@@ -1,1 +1,2 @@
 SESSION_SECRET=replace-with-long-random-string
+SETUP_CODE=replace-with-a-code-only-the-owner-knows

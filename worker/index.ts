@@ -1,11 +1,11 @@
-import { hashPin, hmac, randomPin, verifyPin } from './crypto'
+import { hashPin, hmac, randomPin, safeEqual, verifyPin } from './crypto'
 import { clearCookie, makeCookie, readSession, type Session } from './session'
 import { analyze, partnerMap } from '../src/game/analyze'
 import type { Board, SaveBody, Template, Test } from '../src/game/types'
 
 const COLORS = ['#2f4a7a', '#5b7a3a', '#a4532f', '#6b4a7a']
-const MAX_FAILS = 5
-const LOCK_SECONDS = 15 * 60
+const MAX_FAILS = 10
+const LOCK_SECONDS = 5 * 60
 
 class HttpError extends Error {
   constructor(
@@ -146,7 +146,9 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   if (path === '/api/setup' && method === 'POST') {
     if (!needSetup) throw bad('Already set up', 403)
-    const { pin } = await body<{ pin: string }>()
+    const { pin, code } = await body<{ pin: string; code: string }>()
+    // Without this, whoever opens the public URL first would become sensei.
+    if (!env.SETUP_CODE || typeof code !== 'string' || !safeEqual(code.trim(), env.SETUP_CODE)) throw bad('Wrong setup code', 403)
     if (!isPin(pin)) throw bad('PIN must be 6-12 digits')
     if (await pinTaken(env, pin)) throw bad('Pick a different PIN')
     await env.DB.prepare('INSERT INTO settings(key,value) VALUES(?,?)').bind('sensei_pin', await hashPin(pin)).run()

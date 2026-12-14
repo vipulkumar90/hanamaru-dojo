@@ -8,7 +8,7 @@ import { ScoreMarks } from '../components/ScoreMarks'
 import { Stamp } from '../components/Stamp'
 
 type Entry = { absent: boolean; items: Record<string, number[]> }
-type Draft = { date: string; templateId: number; entries: Record<number, Entry> }
+type Draft = { at: string; date: string; templateId: number; entries: Record<number, Entry> }
 
 const blank = (tpl: Template): Record<string, number[]> =>
   Object.fromEntries(tpl.sections.map((s) => [s.key, Array<number>(s.items).fill(0)]))
@@ -32,12 +32,18 @@ function fromTest(t: Test, tpl: Template, students: Student[]): Draft {
       })),
     }
   }
-  return { date: t.date, templateId: t.templateId, entries }
+  return { at: today(), date: t.date, templateId: t.templateId, entries }
 }
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
 
+// Remount when switching between new and edit so stale edit data never lingers.
 export default function Today() {
+  const [params] = useSearchParams()
+  return <TodayInner key={params.get('edit') ?? 'new'} />
+}
+
+function TodayInner() {
   const { board, reload } = useApp()
   const [params, setParams] = useSearchParams()
   const editId = Number(params.get('edit')) || null
@@ -52,10 +58,10 @@ export default function Today() {
     }
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Draft | null
-      if (!editId && d && board.templates.some((t) => t.id === d.templateId) && students.every((s) => d.entries[s.id])) return d
+      if (!editId && d && d.at === today() && board.templates.some((t) => t.id === d.templateId) && students.every((s) => d.entries[s.id])) return d
     } catch { /* ignore a corrupt draft */ }
     const tpl = board.templates.find((t) => t.id === lastTpl) ?? board.templates[0]
-    return { date: today(), templateId: tpl.id, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }
+    return { at: today(), date: today(), templateId: tpl.id, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }
   }
   const [draft, setDraft] = useState<Draft>(initial)
   const [saved, setSaved] = useState<{ testId: number; before: Board0 } | null>(null)
@@ -104,7 +110,7 @@ export default function Today() {
     </section>
   )
 
-  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { setSaved(null); setDraft({ date: today(), templateId: draft.templateId, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
+  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { setSaved(null); setDraft({ at: today(), date: today(), templateId: draft.templateId, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
 
   return (
     <section>

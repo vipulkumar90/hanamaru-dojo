@@ -14,7 +14,7 @@ Live: https://hanamaru-dojo.career-bloom.workers.dev
 ## Run locally
 ```
 npm i
-cp .dev.vars.example .dev.vars   # set SESSION_SECRET
+cp .dev.vars.example .dev.vars   # set SESSION_SECRET and SETUP_CODE
 npm run db:local
 npx vite
 ```
@@ -25,6 +25,7 @@ Open http://localhost:5173 (use `localhost`, not 127.0.0.1).
 npx wrangler d1 create hanamaru          # put the id in wrangler.jsonc
 npm run db:remote
 npx wrangler secret put SESSION_SECRET
+npx wrangler secret put SETUP_CODE        # needed once, to set the sensei PIN
 npm run deploy
 ```
 
