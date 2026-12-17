@@ -10,3 +10,6 @@ test-report.md
 .wrangler
 .dev.vars*
 !.dev.vars.example
+
+# v2 reference art (large, not committed)
+docs/brainstorm/build/mockups/

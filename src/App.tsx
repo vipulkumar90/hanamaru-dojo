@@ -3,6 +3,7 @@ import { NavLink, Link, Route, Routes, Navigate } from 'react-router-dom'
 import { api, AppCtx, type SessionInfo } from './api'
 import { errorText, useLang } from './i18n'
 import { DisplayTools } from './components/DisplayTools'
+import { SceneBackground } from './components/SceneBackground'
 import type { Board } from './game/types'
 import { StampDefs } from './components/Stamp'
 import Compare from './pages/Compare'
@@ -15,6 +16,10 @@ import StudentBoard from './pages/StudentBoard'
 type Boot = { session: SessionInfo; needSetup: boolean; board: Board | null } | null
 
 export default function App() {
+  return <><SceneBackground /><AppContent /></>
+}
+
+function AppContent() {
   const { t } = useLang()
   const [boot, setBoot] = useState<Boot>(null)
   const [error, setError] = useState('')
