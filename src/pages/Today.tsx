@@ -134,44 +134,35 @@ function TodayInner() {
         </div>
       </div>
       <div className="entry">
-        <header className="scoring-summary">
-          {students.map((s) => {
-            const e = draft.entries[s.id]
-            return (
-              <div key={s.id} className="scoring-student tint" style={{ ['--sc' as string]: s.color }}>
-                <span className="student-chip" title={s.name}><i aria-hidden="true" /><span>{s.name}</span></span>
-                <output className="num" aria-live="polite" aria-label={`${s.name}: ${e.absent ? t('absent') : `${total(e)} / ${max}`}`}>{e.absent ? '–' : total(e)}/{max}</output>
-                <label className="absent"><input type="checkbox" aria-label={t('{name}: absent today', { name: s.name })} checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> {t('Absent')}</label>
-              </div>
-            )
-          })}
-        </header>
-        {tpl.sections.map((sec) => (
-          <section key={sec.key} className="scoring-section" aria-labelledby={`scoring-${sec.key}`}>
-            <h2 id={`scoring-${sec.key}`}>{sectionLabel(sec)}<span className="num muted">/ {sec.max}</span></h2>
-            <div className="scoring-rows">
-              {students.map((s) => {
-                const e = draft.entries[s.id]
-                return (
-                  <div key={s.id} className="scoring-row tint" role="group" aria-label={s.name} data-absent={e.absent || undefined} style={{ ['--sc' as string]: s.color }}>
-                    <span className="student-chip" title={s.name}><i aria-hidden="true" /><span>{s.name}</span></span>
-                    <ScoreMarks studentName={s.name} section={sec} value={e.items[sec.key]} disabled={e.absent} onChange={(v) => setItems(s.id, sec.key, v)} />
-                    <span className="section-score num">{e.absent ? '–' : sum(e.items[sec.key])}/{sec.max}</span>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))}
+        {students.map((s) => {
+          const e = draft.entries[s.id]
+          return (
+            <article key={s.id} className="who tint" aria-labelledby={`student-${s.id}`} data-absent={e.absent || undefined} style={{ ['--sc' as string]: s.color }}>
+              <header>
+                <h2 id={`student-${s.id}`}>{s.name}</h2>
+                <div className="total num" aria-live="polite" aria-label={`${s.name}: ${e.absent ? t('absent') : `${total(e)} / ${max}`}`}>{e.absent ? '–' : total(e)}<small> / {max}</small></div>
+              </header>
+              {tpl.sections.map((sec) => (
+                <div key={sec.key} className="row">
+                  <div><span>{sectionLabel(sec)}</span><span className="num muted">{e.absent ? '–' : sum(e.items[sec.key])} / {sec.max}</span></div>
+                  <ScoreMarks studentName={s.name} section={sec} value={e.items[sec.key]} disabled={e.absent} onChange={(v) => setItems(s.id, sec.key, v)} />
+                </div>
+              ))}
+              <label className="absent"><input type="checkbox" aria-label={t('{name}: absent today', { name: s.name })} checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> {t('Absent today')}</label>
+            </article>
+          )
+        })}
       </div>
-      <div className="field class-note">
-        <label htmlFor="class-note">{t("Note for the class")}</label>
-        <input id="class-note" className="input" type="text" maxLength={200} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
-      </div>
-      <div className="savebar scoring-save">
-        <button className="btn stamp" onClick={save} disabled={busy || !anyPresent}>{busy ? t('Saving…') : editId ? t('Save changes') : t('Save and stamp')}</button>
-        {editId && <Link className="link" to="/history">{t("Cancel")}</Link>}
-        <p className="err" role="alert">{errorText(err)}</p>
+      <div className="scoring-actions">
+        <div className="savebar scoring-save">
+          <button className="btn stamp" onClick={save} disabled={busy || !anyPresent}>{busy ? t('Saving…') : editId ? t('Save changes') : t('Save and stamp')}</button>
+          {editId && <Link className="link" to="/history">{t("Cancel")}</Link>}
+          <p className="err" role="alert">{errorText(err)}</p>
+        </div>
+        <div className="field class-note">
+          <label htmlFor="class-note">{t("Note for the class")}</label>
+          <input id="class-note" className="input" type="text" maxLength={200} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+        </div>
       </div>
       <p className="muted" style={{ marginTop: 8 }}>{t("Tap a circle to score it. Speaking circles go 0, 1, 2 points.")}</p>
     </section>

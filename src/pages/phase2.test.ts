@@ -111,22 +111,26 @@ describe('Phase 2 language', () => {
   })
 })
 
-describe('Section-grouped scoring', () => {
-  it('groups both students under each section in keyboard order, with named marks and running totals', async () => {
+describe('Student-column scoring', () => {
+  it('keeps each student’s total, three sections and bottom absence control together in keyboard order', async () => {
     await render(Today)
-    const sections = [...container.querySelectorAll('.scoring-section')]
-    expect(sections).toHaveLength(3)
-    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['Kanji Reading/ 5', 'Vocabulary/ 5', 'Speaking/ 10'])
-    for (const section of sections) {
-      expect([...section.querySelectorAll('.student-chip')].map((chip) => chip.textContent)).toEqual(['Ren', 'Aiko'])
-      expect(section.querySelectorAll('.mark')).toHaveLength(10)
+    const columns = [...container.querySelectorAll('.entry > article.who')]
+    expect(columns).toHaveLength(2)
+    expect(columns.map((column) => column.querySelector('h2')?.textContent)).toEqual(['Ren', 'Aiko'])
+    for (const column of columns) {
+      expect([...column.querySelectorAll('.row > div:first-child')].map((row) => row.textContent)).toEqual(['Kanji Reading0 / 5', 'Vocabulary0 / 5', 'Speaking0 / 10'])
+      expect(column.querySelectorAll('.mark')).toHaveLength(15)
+      expect(column.lastElementChild?.className).toBe('absent')
+      expect(column.querySelector('.absent')?.textContent).toContain('Absent today')
     }
+    expect(container.querySelector('.scoring-summary, .scoring-section, .scoring-row')).toBeNull()
+    expect(container.textContent).toContain('Tap a circle to score it. Speaking circles go 0, 1, 2 points.')
     const marks = [...container.querySelectorAll<HTMLButtonElement>('.mark')]
-    expect(marks.map((mark) => mark.getAttribute('aria-label'))).toEqual(template.sections.flatMap((section) => students.flatMap((student) => Array.from({ length: 5 }, (_, i) => `${student.name}, ${section.label} item ${i + 1}: 0 of ${section.perItem} points`))))
-    await act(async () => { marks[0].click(); marks[5].click(); marks[20].click() })
-    await act(async () => marks[20].click())
-    expect([...container.querySelectorAll('.scoring-summary output')].map((output) => output.textContent)).toEqual(['3/20', '1/20'])
-    expect([...container.querySelectorAll('.section-score')].map((score) => score.textContent)).toEqual(['1/5', '1/5', '0/5', '0/5', '2/10', '0/10'])
+    expect(marks.map((mark) => mark.getAttribute('aria-label'))).toEqual(students.flatMap((student) => template.sections.flatMap((section) => Array.from({ length: 5 }, (_, i) => `${student.name}, ${section.label} item ${i + 1}: 0 of ${section.perItem} points`))))
+    await act(async () => { marks[0].click(); marks[15].click(); marks[10].click() })
+    await act(async () => marks[10].click())
+    expect([...container.querySelectorAll('.entry .total')].map((total) => total.textContent)).toEqual(['3 / 20', '1 / 20'])
+    expect([...container.querySelectorAll('.row .num')].map((score) => score.textContent)).toEqual(['1 / 5', '0 / 5', '2 / 10', '1 / 5', '0 / 5', '0 / 10'])
   })
   it('dims and disables every absent row, excludes it on save, and restores marks and draft state', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ id: 4 })))
@@ -135,16 +139,16 @@ describe('Section-grouped scoring', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.mark')!.click())
     const absent = container.querySelector<HTMLInputElement>('.absent input')!
     await act(async () => absent.click())
-    expect(container.querySelectorAll('.scoring-row[data-absent]')).toHaveLength(3)
+    expect(container.querySelectorAll('.entry .who[data-absent]')).toHaveLength(1)
     expect(container.querySelectorAll('.mark:disabled')).toHaveLength(15)
-    expect(container.querySelector('.scoring-summary output')?.getAttribute('aria-label')).toBe('Ren: absent')
+    expect(container.querySelector('.entry .total')?.getAttribute('aria-label')).toBe('Ren: absent')
     expect(JSON.parse(localStorage.getItem('hmd-draft')!).entries['1'].absent).toBe(true)
     await unmountPage()
     await render(Today)
     expect(container.querySelectorAll('.mark:disabled')).toHaveLength(15)
     await act(async () => container.querySelector<HTMLInputElement>('.absent input')!.click())
     expect(container.querySelectorAll('.mark:disabled')).toHaveLength(0)
-    expect(container.querySelector('.scoring-summary output')?.textContent).toBe('1/20')
+    expect(container.querySelector('.entry .total')?.textContent).toBe('1 / 20')
     await act(async () => {
       for (const toggle of container.querySelectorAll<HTMLInputElement>('.absent input')) toggle.click()
     })
