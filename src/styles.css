@@ -33,7 +33,9 @@ body {
 }
 /* A single coded print sits behind all routes, including the authentication gate. */
 #root { isolation: isolate; min-height: 100dvh; display: flow-root; }
-.scene-background { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.scene-background { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: -1; pointer-events: none; animation: scene-in 1.2s ease-out; }
+@keyframes scene-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scene-background { animation: none; } }
 .scene-background[hidden] { display: none; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 700; margin: 0; letter-spacing: -0.01em; text-wrap: balance; font-feature-settings: 'palt'; }
 p { margin: 0; text-wrap: pretty; }

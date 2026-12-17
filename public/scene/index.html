@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanamaru valley — pixelcore art lab</title>
+<style>
+  /* The renderer draws the low-res frame at the largest whole-number scale that fits the canvas, letterboxed,
+     at device-pixel resolution. The canvas only has to fill the window; no fonts, no external files. */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas {
+    display: block; width: 100vw; height: 100vh; outline: none;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+  }
+  #err { display: none; position: fixed; left: 8px; bottom: 8px; color: #e66; font: 12px/1.4 monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Animated pixel art of a Japanese sakura valley"></canvas>
+<pre id="err"></pre>
+<script>
+  // WebGL2 missing or the shader fails to link (seen on some Windows D3D11 setups): show a still frame of the scene
+  // instead of an empty page. The parent app then still has art behind the panel, just not animated.
+  const mood = new URLSearchParams(location.search).get('mood') === 'night' ? 'night' : 'dusk';
+  let shown = false;
+  function fallback() {
+    if (shown) return; shown = true;
+    document.getElementById('view').style.display = 'none';
+    Object.assign(document.body.style, { background: 'url(fallback-' + mood + '.png) center / cover no-repeat', imageRendering: 'pixelated' });
+  }
+  addEventListener('error', fallback);
+  addEventListener('unhandledrejection', fallback);
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
