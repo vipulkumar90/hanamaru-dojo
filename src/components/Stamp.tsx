@@ -1,4 +1,5 @@
 import type { Stamp as Kind } from '../game/analyze'
+import { useLang, type TranslationKey } from '../i18n'
 
 // Hand-inked look: slight displacement filter, defined once.
 export function StampDefs() {
@@ -12,19 +13,20 @@ export function StampDefs() {
   )
 }
 
-const LABEL: Record<Exclude<Kind, null>, string> = {
+const LABEL: Record<Exclude<Kind, null>, TranslationKey> = {
   hanamaru: 'Hanamaru stamp, 90% or more',
   nijumaru: 'Double circle stamp, 70% or more',
   maru: 'Circle stamp, 50% or more',
 }
 
 export function Stamp({ kind, fresh = false }: { kind: Exclude<Kind, null>; fresh?: boolean }) {
+  const { t } = useLang()
   const petals = Array.from({ length: 8 }, (_, i) => {
     const a = (i / 8) * Math.PI * 2
     return <circle key={i} cx={50 + Math.cos(a) * 31} cy={50 + Math.sin(a) * 31} r="15" />
   })
   return (
-    <svg viewBox="0 0 100 100" role="img" aria-label={LABEL[kind]} className={`stamp-svg${fresh ? ' thump' : ''}`}
+    <svg viewBox="0 0 100 100" role="img" aria-label={t(LABEL[kind])} className={`stamp-svg${fresh ? ' thump' : ''}`}
       fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" filter="url(#ink)" style={{ transform: 'rotate(-6deg)' }}>
       {kind === 'hanamaru' && (
         <>

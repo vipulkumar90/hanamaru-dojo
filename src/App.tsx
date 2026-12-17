@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Link, Route, Routes, Navigate } from 'react-router-dom'
-import { api, AppCtx, THEME_KEY, type SessionInfo } from './api'
+import { api, AppCtx, type SessionInfo } from './api'
+import { errorText, useLang } from './i18n'
+import { DisplayTools } from './components/DisplayTools'
 import type { Board } from './game/types'
 import { StampDefs } from './components/Stamp'
 import Compare from './pages/Compare'
@@ -12,17 +14,10 @@ import StudentBoard from './pages/StudentBoard'
 
 type Boot = { session: SessionInfo; needSetup: boolean; board: Board | null } | null
 
-function ThemeToggle() {
-  const flip = () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.dataset.theme = next
-    localStorage.setItem(THEME_KEY, next)
-  }
-  return <button className="link" onClick={flip}>Light / dark</button>
-}
-
 export default function App() {
+  const { t } = useLang()
   const [boot, setBoot] = useState<Boot>(null)
+  const [error, setError] = useState('')
 
   const fetchBoot = useCallback(async (): Promise<NonNullable<Boot>> => {
     const { session, needSetup } = await api<{ session: SessionInfo; needSetup: boolean }>('/api/session')
@@ -34,13 +29,13 @@ export default function App() {
     setBoot(b)
     return b.board
   }, [fetchBoot])
-  useEffect(() => { void fetchBoot().then(setBoot) }, [fetchBoot])
+  useEffect(() => { void fetchBoot().then(setBoot).catch((e: Error) => setError(e.message)) }, [fetchBoot])
 
-  if (!boot) return <div className="gate"><p className="muted">Loading…</p></div>
+  if (!boot) return <div className="gate"><DisplayTools /><p className={error ? 'err' : 'muted'} role={error ? 'alert' : 'status'}>{error ? errorText(error) : t('Loading…')}</p></div>
   if (!boot.board) return <><StampDefs /><Login needSetup={boot.needSetup} onDone={load} /></>
 
   const board = boot.board
-  const signOut = async () => { await api('/api/logout', {}); await load() }
+  const signOut = async () => { try { await api('/api/logout', {}); await load() } catch (e) { setError((e as Error).message) } }
   const reload = async () => (await load()) as Board
   const sensei = board.role === 'sensei'
 
@@ -51,19 +46,20 @@ export default function App() {
         <header className="top">
           <Link to="/" className="brand">花丸 <small>Hanamaru Dojo</small></Link>
           {sensei && (
-            <nav className="nav" aria-label="Main">
-              <NavLink to="/" end>Today</NavLink>
-              <NavLink to="/history">History</NavLink>
-              <NavLink to="/students">Students</NavLink>
-              <NavLink to="/compare">Compare <span lang="ja">比較</span></NavLink>
+            <nav className="nav" aria-label={t('Main')}>
+              <NavLink to="/" end>{t('Today')}</NavLink>
+              <NavLink to="/history">{t('History')}</NavLink>
+              <NavLink to="/students">{t('Students')}</NavLink>
+              <NavLink to="/compare">{t('Compare')}</NavLink>
             </nav>
           )}
           <div className="tools">
-            <ThemeToggle />
-            {!sensei && <button className="link" onClick={signOut}>Sign out</button>}
+            <DisplayTools />
+            {!sensei && <button className="link" onClick={signOut}>{t('Sign out')}</button>}
           </div>
         </header>
         <main>
+          {error && <p className="err" role="alert">{errorText(error)}</p>}
           <Routes>
             <Route path="/" element={sensei ? <Today /> : <StudentBoard />} />
             {sensei && <Route path="/history" element={<History />} />}

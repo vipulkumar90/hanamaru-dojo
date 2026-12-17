@@ -1,3 +1,4 @@
+import { bonusLabel, errorText, sectionLabel, templateName, useLang } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, DRAFT_KEY, today, useApp } from '../api'
@@ -44,6 +45,7 @@ export default function Today() {
 }
 
 function TodayInner() {
+  const { t } = useLang()
   const { board, reload } = useApp()
   const [params, setParams] = useSearchParams()
   const editId = Number(params.get('edit')) || null
@@ -101,7 +103,6 @@ function TodayInner() {
       localStorage.removeItem(DRAFT_KEY)
       await reload()
       setSaved({ testId: r.id, before })
-      if (editId) setParams({})
     } catch (e) { setErr((e as Error).message) }
     setBusy(false)
   }
@@ -110,24 +111,24 @@ function TodayInner() {
 
   if (!students.length) return (
     <section className="empty">
-      <h2>Add your students first</h2>
-      <p className="muted">Each student gets a PIN to open their own board. You only do this once.</p>
-      <p style={{ marginTop: 16 }}><Link className="btn stamp" to="/students" style={{ display: 'inline-block', textDecoration: 'none' }}>Add students</Link></p>
+      <h2>{t("Add your students first")}</h2>
+      <p className="muted">{t("Each student gets a PIN to open their own board. You only do this once.")}</p>
+      <p style={{ marginTop: 16 }}><Link className="btn stamp" to="/students" style={{ display: 'inline-block', textDecoration: 'none' }}>{t("Add students")}</Link></p>
     </section>
   )
 
-  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { setSaved(null); setDraft({ at: today(), date: today(), templateId: draft.templateId, note: '', entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
+  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { if (editId) setParams({}); setSaved(null); setDraft({ at: today(), date: today(), templateId: draft.templateId, note: '', entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
 
   return (
-    <section>
+    <section className="scoring">
       <div className="head">
-        <h1>{editId ? 'Edit test' : "Today's test"}</h1>
+        <h1>{editId ? t('Edit test') : t("Today's test")}</h1>
         <div className="field">
-          <label htmlFor="date">Date</label>
+          <label htmlFor="date">{t("Date")}</label>
           <input id="date" type="date" className="input" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
           {board.templates.length > 1 && (
-            <select aria-label="Test format" className="input" value={draft.templateId} onChange={(e) => changeTpl(Number(e.target.value))}>
-              {board.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <select aria-label={t('Test format')} className="input" value={draft.templateId} onChange={(e) => changeTpl(Number(e.target.value))}>
+              {board.templates.map((template) => <option key={template.id} value={template.id}>{templateName(template.name)}</option>)}
             </select>
           )}
         </div>
@@ -138,30 +139,30 @@ function TodayInner() {
           return (
             <article key={s.id} className="who tint" style={{ ['--sc' as string]: s.color }}>
               <header>
-                <h2>{s.name}</h2>
-                <div className="total num" aria-live="polite">{e.absent ? '–' : total(e)}<small> / {max}</small></div>
+                <h2 title={s.name}>{s.name}</h2>
+                <div className="total num" aria-live="polite" aria-label={`${s.name}: ${e.absent ? t('absent') : `${total(e)} / ${max}`}`}>{e.absent ? '–' : total(e)}<small> / {max}</small></div>
               </header>
               {!e.absent && tpl.sections.map((sec) => (
                 <div key={sec.key} className="row">
-                  <div><span>{sec.label}</span><span className="num muted">{sum(e.items[sec.key])} / {sec.max}</span></div>
+                  <div><span>{sectionLabel(sec)}</span><span className="num muted">{sum(e.items[sec.key])} / {sec.max}</span></div>
                   <ScoreMarks section={sec} value={e.items[sec.key]} onChange={(v) => setItems(s.id, sec.key, v)} />
                 </div>
               ))}
-              <label className="absent"><input type="checkbox" checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> Absent today</label>
+              <label className="absent"><input type="checkbox" checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> {t('Absent today')}</label>
             </article>
           )
         })}
       </div>
       <div className="field class-note">
-        <label htmlFor="class-note">Note for the class</label>
+        <label htmlFor="class-note">{t("Note for the class")}</label>
         <input id="class-note" className="input" type="text" maxLength={200} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
       </div>
-      <div className="savebar">
-        <button className="btn stamp" onClick={save} disabled={busy || !anyPresent}>{editId ? 'Save changes' : 'Save and stamp'}</button>
-        {editId && <Link className="link" to="/history">Cancel</Link>}
-        <p className="err" role="alert">{err}</p>
+      <div className="savebar scoring-save">
+        <button className="btn stamp" onClick={save} disabled={busy || !anyPresent}>{busy ? t('Saving…') : editId ? t('Save changes') : t('Save and stamp')}</button>
+        {editId && <Link className="link" to="/history">{t("Cancel")}</Link>}
+        <p className="err" role="alert">{errorText(err)}</p>
       </div>
-      <p className="muted" style={{ marginTop: 8 }}>Tap a circle to score it. Speaking circles go 0, 1, 2 points.</p>
+      <p className="muted" style={{ marginTop: 8 }}>{t("Tap a circle to score it. Speaking circles go 0, 1, 2 points.")}</p>
     </section>
   )
 }
@@ -169,6 +170,7 @@ function TodayInner() {
 type Board0 = { tests: Test[]; students: Student[] }
 
 function Result({ testId, before, onAgain }: { testId: number; before: Board0; onAgain: () => void }) {
+  const { t, lang } = useLang()
   const { board } = useApp()
   const names = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]))
   const rows = useMemo(() => before.students.map((s) => {
@@ -180,26 +182,26 @@ function Result({ testId, before, onAgain }: { testId: number; before: Board0; o
   }).filter((x) => x !== null), [board, before, testId]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section>
-      <div className="head"><h1>Saved</h1></div>
+      <div className="head"><h1>{t("Saved")}</h1></div>
       <div className="result">
         {rows.map(({ s, r, level, up, won }) => (
           <article key={s.id} className="who tint" style={{ ['--sc' as string]: s.color }}>
             <header><h2>{s.name}</h2><div className="total num">{r.total}<small> / {r.max}</small></div></header>
             <div style={{ display: 'flex', gap: 24, alignItems: 'center' }}>
-              <div className="big-stamp">{r.stamp ? <Stamp kind={r.stamp} fresh /> : <p className="muted">Keep going</p>}</div>
+              <div className="big-stamp">{r.stamp ? <Stamp kind={r.stamp} fresh /> : <p className="muted">{t("Keep going")}</p>}</div>
               <div style={{ flex: 1 }}>
                 <p className="xpline num">+{r.xp} XP</p>
-                {r.bonuses.map((b) => <div className="bonus" key={b.label}><span>{b.label}</span><span className="num">+{b.xp}</span></div>)}
+                {r.bonuses.map((b) => <div className="bonus" key={b.label}><span>{bonusLabel(b.label)}</span><span className="num">+{b.xp}</span></div>)}
               </div>
             </div>
-            {up && <p className="xpline">Level up: Lv {level.level} {level.title} ({level.titleEn})</p>}
-            {won.map((a) => <p key={a.id}><strong>New: {a.name}</strong> <span className="muted">{a.desc}</span></p>)}
+            {up && <p className="xpline">{t('Level up: Lv {level} {title}', { level: level.level, title: lang === 'ja' ? level.title : level.titleEn })}</p>}
+            {won.map((a) => <p key={a.id}><strong>{t('New: {name}', { name: t(a.name) })}</strong> <span className="muted">{t(a.desc)}</span></p>)}
           </article>
         ))}
       </div>
       <div className="savebar">
-        <button className="btn quiet" onClick={onAgain}>Enter another test</button>
-        <Link className="link" to="/history">See history</Link>
+        <button className="btn quiet" onClick={onAgain}>{t("Enter another test")}</button>
+        <Link className="link" to="/history">{t("See history")}</Link>
       </div>
     </section>
   )

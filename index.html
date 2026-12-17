@@ -10,6 +10,10 @@
         var t = localStorage.getItem('hmd-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
         document.documentElement.dataset.theme = t
       } catch (e) {}
+      try {
+        var lang = localStorage.getItem('hmd-lang')
+        document.documentElement.lang = lang === 'ja' || lang === 'en' ? lang : navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en'
+      } catch (e) { document.documentElement.lang = navigator.language.toLowerCase().startsWith('ja') ? 'ja' : 'en' }
     </script>
   </head>
   <body>
