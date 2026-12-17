@@ -1,6 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApp } from '../api'
+import { analyze } from '../game/analyze'
+import { formatScore, scoreSeries, testUnion, type Point } from '../game/compare'
+
+function Sparkline({ points, tests }: { points: Point[]; tests: Point[] }) {
+  const domain = testUnion([{ points: tests }])
+  const x = (k: number) => domain.length < 2 ? 48 : 4 + domain.findIndex((p) => p.k === k) / (domain.length - 1) * 88
+  const y = (n: number) => 32 - n / 100 * 28
+  return <svg className="student-sparkline" viewBox="0 0 96 36" aria-hidden="true">
+    <path d="M4 32H92" stroke="var(--rule)" />
+    {points.length > 1 && <polyline points={points.map((p) => `${x(p.k)},${y(p.y)}`).join(' ')} stroke="currentColor" strokeWidth="2" fill="none" />}
+    {points.map((p) => <circle key={p.k} cx={x(p.k)} cy={y(p.y)} r="2.5" fill="currentColor" />)}
+  </svg>
+}
 
 export default function Students() {
   const { board, reload, signOut } = useApp()
@@ -46,15 +59,22 @@ export default function Students() {
         </div>
       )}
       <div className="list">
-        {board.students.map((s) => (
-          <div className="item tint" key={s.id} style={{ ['--sc' as string]: s.color }}>
-            <h3 style={{ color: 'var(--c)' }}>{s.name}</h3>
-            <div className="acts">
-              <Link className="link" to={`/student/${s.id}`}>Open board</Link>
-              <button className="link" onClick={() => reset(s.id, s.name)}>New PIN</button>
+        {board.students.map((s) => {
+          const points = scoreSeries(analyze(board.tests, board.templates, s.id).results, board.tests, board.templates)
+          return (
+            <div className="item tint" key={s.id} style={{ ['--sc' as string]: s.color }}>
+              <h3 style={{ color: 'var(--c)' }}>{s.name}</h3>
+              <div className="acts">
+                <Link className="student-compare link" to="/compare" aria-label={`Compare ${s.name}'s progress${points.length ? `, latest ${formatScore(points.at(-1)!.y)} percent` : ', no scores yet'}`}>
+                  <Sparkline points={points} tests={board.tests.map((t) => ({ k: t.id, x: t.date, y: 0 }))} />
+                  <span>Compare</span>
+                </Link>
+                <Link className="link" to={`/student/${s.id}`}>Open board</Link>
+                <button className="link" onClick={() => reset(s.id, s.name)}>New PIN</button>
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
       <div className="forms">
         <form onSubmit={add}>

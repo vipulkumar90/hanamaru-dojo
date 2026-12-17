@@ -8,7 +8,7 @@ import { ScoreMarks } from '../components/ScoreMarks'
 import { Stamp } from '../components/Stamp'
 
 type Entry = { absent: boolean; items: Record<string, number[]> }
-type Draft = { at: string; date: string; templateId: number; entries: Record<number, Entry> }
+type Draft = { at: string; date: string; templateId: number; note: string; entries: Record<number, Entry> }
 
 const blank = (tpl: Template): Record<string, number[]> =>
   Object.fromEntries(tpl.sections.map((s) => [s.key, Array<number>(s.items).fill(0)]))
@@ -32,7 +32,7 @@ function fromTest(t: Test, tpl: Template, students: Student[]): Draft {
       })),
     }
   }
-  return { at: today(), date: t.date, templateId: t.templateId, entries }
+  return { at: today(), date: t.date, templateId: t.templateId, note: t.note, entries }
 }
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
@@ -58,10 +58,10 @@ function TodayInner() {
     }
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Draft | null
-      if (!editId && d && d.at === today() && board.templates.some((t) => t.id === d.templateId) && students.every((s) => d.entries[s.id])) return d
+      if (!editId && d && d.at === today() && board.templates.some((t) => t.id === d.templateId) && students.every((s) => d.entries[s.id])) return { ...d, note: d.note ?? '' }
     } catch { /* ignore a corrupt draft */ }
     const tpl = board.templates.find((t) => t.id === lastTpl) ?? board.templates[0]
-    return { at: today(), date: today(), templateId: tpl.id, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }
+    return { at: today(), date: today(), templateId: tpl.id, note: '', entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }
   }
   const [draft, setDraft] = useState<Draft>(initial)
   const [saved, setSaved] = useState<{ testId: number; before: Board0 } | null>(null)
@@ -80,7 +80,13 @@ function TodayInner() {
 
   const changeTpl = (id: number) => {
     const next = board.templates.find((t) => t.id === id)!
-    setDraft((d) => ({ ...d, templateId: id, entries: Object.fromEntries(students.map((s) => [s.id, { absent: d.entries[s.id].absent, items: blank(next) }])) }))
+    setDraft((d) => ({ ...d, templateId: id, entries: Object.fromEntries(students.map((s) => {
+      const previous = d.entries[s.id]
+      return [s.id, { ...previous, items: Object.fromEntries(next.sections.map((sec) => {
+        const marks = previous.items[sec.key]
+        return [sec.key, marks ? Array.from({ length: sec.items }, (_, i) => Math.min(sec.perItem, marks[i] ?? 0)) : Array<number>(sec.items).fill(0)]
+      })) }]
+    })) }))
   }
 
   const save = async () => {
@@ -90,7 +96,7 @@ function TodayInner() {
       Object.fromEntries(tpl.sections.map((sec) => [sec.key, { value: sum(draft.entries[s.id].items[sec.key]), detail: draft.entries[s.id].items[sec.key] }])),
     ]))
     try {
-      const r = await api<{ id: number }>(editId ? `/api/tests/${editId}` : '/api/tests', { date: draft.date, templateId: draft.templateId, scores }, editId ? 'PUT' : 'POST')
+      const r = await api<{ id: number }>(editId ? `/api/tests/${editId}` : '/api/tests', { date: draft.date, templateId: draft.templateId, note: draft.note, scores }, editId ? 'PUT' : 'POST')
       const before = { tests: board.tests.filter((t) => t.id !== r.id), students }
       localStorage.removeItem(DRAFT_KEY)
       await reload()
@@ -110,7 +116,7 @@ function TodayInner() {
     </section>
   )
 
-  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { setSaved(null); setDraft({ at: today(), date: today(), templateId: draft.templateId, entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
+  if (saved) return <Result testId={saved.testId} before={saved.before} onAgain={() => { setSaved(null); setDraft({ at: today(), date: today(), templateId: draft.templateId, note: '', entries: Object.fromEntries(students.map((s) => [s.id, { absent: false, items: blank(tpl) }])) }) }} />
 
   return (
     <section>
@@ -145,6 +151,10 @@ function TodayInner() {
             </article>
           )
         })}
+      </div>
+      <div className="field class-note">
+        <label htmlFor="class-note">Note for the class</label>
+        <input id="class-note" className="input" type="text" maxLength={200} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
       </div>
       <div className="savebar">
         <button className="btn stamp" onClick={save} disabled={busy || !anyPresent}>{editId ? 'Save changes' : 'Save and stamp'}</button>

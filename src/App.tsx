@@ -3,6 +3,7 @@ import { NavLink, Link, Route, Routes, Navigate } from 'react-router-dom'
 import { api, AppCtx, THEME_KEY, type SessionInfo } from './api'
 import type { Board } from './game/types'
 import { StampDefs } from './components/Stamp'
+import Compare from './pages/Compare'
 import Login from './pages/Login'
 import Today from './pages/Today'
 import History from './pages/History'
@@ -54,6 +55,7 @@ export default function App() {
               <NavLink to="/" end>Today</NavLink>
               <NavLink to="/history">History</NavLink>
               <NavLink to="/students">Students</NavLink>
+              <NavLink to="/compare">Compare <span lang="ja">比較</span></NavLink>
             </nav>
           )}
           <div className="tools">
@@ -66,6 +68,7 @@ export default function App() {
             <Route path="/" element={sensei ? <Today /> : <StudentBoard />} />
             {sensei && <Route path="/history" element={<History />} />}
             {sensei && <Route path="/students" element={<Students />} />}
+            {sensei && <Route path="/compare" element={<Compare />} />}
             {sensei && <Route path="/student/:id" element={<StudentBoard />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
