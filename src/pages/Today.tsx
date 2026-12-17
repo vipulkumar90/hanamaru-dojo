@@ -134,24 +134,35 @@ function TodayInner() {
         </div>
       </div>
       <div className="entry">
-        {students.map((s) => {
-          const e = draft.entries[s.id]
-          return (
-            <article key={s.id} className="who tint" style={{ ['--sc' as string]: s.color }}>
-              <header>
-                <h2 title={s.name}>{s.name}</h2>
-                <div className="total num" aria-live="polite" aria-label={`${s.name}: ${e.absent ? t('absent') : `${total(e)} / ${max}`}`}>{e.absent ? '–' : total(e)}<small> / {max}</small></div>
-              </header>
-              {!e.absent && tpl.sections.map((sec) => (
-                <div key={sec.key} className="row">
-                  <div><span>{sectionLabel(sec)}</span><span className="num muted">{sum(e.items[sec.key])} / {sec.max}</span></div>
-                  <ScoreMarks section={sec} value={e.items[sec.key]} onChange={(v) => setItems(s.id, sec.key, v)} />
-                </div>
-              ))}
-              <label className="absent"><input type="checkbox" checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> {t('Absent today')}</label>
-            </article>
-          )
-        })}
+        <header className="scoring-summary">
+          {students.map((s) => {
+            const e = draft.entries[s.id]
+            return (
+              <div key={s.id} className="scoring-student tint" style={{ ['--sc' as string]: s.color }}>
+                <span className="student-chip" title={s.name}><i aria-hidden="true" /><span>{s.name}</span></span>
+                <output className="num" aria-live="polite" aria-label={`${s.name}: ${e.absent ? t('absent') : `${total(e)} / ${max}`}`}>{e.absent ? '–' : total(e)}/{max}</output>
+                <label className="absent"><input type="checkbox" aria-label={t('{name}: absent today', { name: s.name })} checked={e.absent} onChange={(ev) => setAbsent(s.id, ev.target.checked)} /> {t('Absent')}</label>
+              </div>
+            )
+          })}
+        </header>
+        {tpl.sections.map((sec) => (
+          <section key={sec.key} className="scoring-section" aria-labelledby={`scoring-${sec.key}`}>
+            <h2 id={`scoring-${sec.key}`}>{sectionLabel(sec)}<span className="num muted">/ {sec.max}</span></h2>
+            <div className="scoring-rows">
+              {students.map((s) => {
+                const e = draft.entries[s.id]
+                return (
+                  <div key={s.id} className="scoring-row tint" role="group" aria-label={s.name} data-absent={e.absent || undefined} style={{ ['--sc' as string]: s.color }}>
+                    <span className="student-chip" title={s.name}><i aria-hidden="true" /><span>{s.name}</span></span>
+                    <ScoreMarks studentName={s.name} section={sec} value={e.items[sec.key]} disabled={e.absent} onChange={(v) => setItems(s.id, sec.key, v)} />
+                    <span className="section-score num">{e.absent ? '–' : sum(e.items[sec.key])}/{sec.max}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        ))}
       </div>
       <div className="field class-note">
         <label htmlFor="class-note">{t("Note for the class")}</label>

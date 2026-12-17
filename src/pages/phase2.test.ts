@@ -111,6 +111,59 @@ describe('Phase 2 language', () => {
   })
 })
 
+describe('Section-grouped scoring', () => {
+  it('groups both students under each section in keyboard order, with named marks and running totals', async () => {
+    await render(Today)
+    const sections = [...container.querySelectorAll('.scoring-section')]
+    expect(sections).toHaveLength(3)
+    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['Kanji Reading/ 5', 'Vocabulary/ 5', 'Speaking/ 10'])
+    for (const section of sections) {
+      expect([...section.querySelectorAll('.student-chip')].map((chip) => chip.textContent)).toEqual(['Ren', 'Aiko'])
+      expect(section.querySelectorAll('.mark')).toHaveLength(10)
+    }
+    const marks = [...container.querySelectorAll<HTMLButtonElement>('.mark')]
+    expect(marks.map((mark) => mark.getAttribute('aria-label'))).toEqual(template.sections.flatMap((section) => students.flatMap((student) => Array.from({ length: 5 }, (_, i) => `${student.name}, ${section.label} item ${i + 1}: 0 of ${section.perItem} points`))))
+    await act(async () => { marks[0].click(); marks[5].click(); marks[20].click() })
+    await act(async () => marks[20].click())
+    expect([...container.querySelectorAll('.scoring-summary output')].map((output) => output.textContent)).toEqual(['3/20', '1/20'])
+    expect([...container.querySelectorAll('.section-score')].map((score) => score.textContent)).toEqual(['1/5', '1/5', '0/5', '0/5', '2/10', '0/10'])
+  })
+  it('dims and disables every absent row, excludes it on save, and restores marks and draft state', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: 4 })))
+    vi.stubGlobal('fetch', fetch)
+    await render(Today)
+    await act(async () => container.querySelector<HTMLButtonElement>('.mark')!.click())
+    const absent = container.querySelector<HTMLInputElement>('.absent input')!
+    await act(async () => absent.click())
+    expect(container.querySelectorAll('.scoring-row[data-absent]')).toHaveLength(3)
+    expect(container.querySelectorAll('.mark:disabled')).toHaveLength(15)
+    expect(container.querySelector('.scoring-summary output')?.getAttribute('aria-label')).toBe('Ren: absent')
+    expect(JSON.parse(localStorage.getItem('hmd-draft')!).entries['1'].absent).toBe(true)
+    await unmountPage()
+    await render(Today)
+    expect(container.querySelectorAll('.mark:disabled')).toHaveLength(15)
+    await act(async () => container.querySelector<HTMLInputElement>('.absent input')!.click())
+    expect(container.querySelectorAll('.mark:disabled')).toHaveLength(0)
+    expect(container.querySelector('.scoring-summary output')?.textContent).toBe('1/20')
+    await act(async () => {
+      for (const toggle of container.querySelectorAll<HTMLInputElement>('.absent input')) toggle.click()
+    })
+    const save = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Save and stamp')!
+    expect(save.disabled).toBe(true)
+    await act(async () => container.querySelectorAll<HTMLInputElement>('.absent input')[1].click())
+    await act(async () => save.click())
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(Object.keys(JSON.parse(init.body as string).scores)).toEqual(['2'])
+  })
+  it('localizes student-specific marks and absence controls in Japanese', async () => {
+    setLang('ja')
+    await render(Today)
+    expect(container.querySelector('.mark')?.getAttribute('aria-label')).toBe('Ren、漢字の1問目：1点中0点')
+    expect(container.querySelector('.absent input')?.getAttribute('aria-label')).toBe('Ren：今日は欠席')
+    expect(container.querySelector('.absent')?.textContent).toContain('欠席')
+  })
+})
+
 describe('Phase 2 board arrivals and saved results', () => {
   it('presses a new stamp once and persists/dismisses a level notice per student', async () => {
     localStorage.setItem('hmd-seen-1', '1')

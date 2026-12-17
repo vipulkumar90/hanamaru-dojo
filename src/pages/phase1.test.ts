@@ -63,7 +63,7 @@ describe('Phase 1 scoring fixes', () => {
       select.value = '2'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect([...container.querySelectorAll('.mark')].map((mark) => mark.getAttribute('data-v'))).toEqual(['1', '1', '1', '0', '0'])
+    expect([...container.querySelectorAll('.mark:not(:disabled)')].map((mark) => mark.getAttribute('data-v'))).toEqual(['1', '1', '1', '0', '0'])
     expect(container.querySelector<HTMLInputElement>('#class-note')?.value).toBe('Keep this class note.')
     expect([...container.querySelectorAll<HTMLInputElement>('.absent input')].map((input) => input.checked)).toEqual([false, true])
   })
