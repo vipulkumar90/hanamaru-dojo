@@ -254,3 +254,11 @@ a.link { display: inline-flex; align-items: center; }
 }
 [data-theme='dark'] .tint { --c: color-mix(in srgb, var(--sc) 55%, white); }
 :root:not([data-theme='dark']) .tint { --c: color-mix(in srgb, var(--sc) 85%, var(--ink)); }
+
+/* foreground veil: Solid / Glass / Hidden (art only). The toggle sits outside .foreground. */
+.foreground { transition: opacity 0.5s var(--ease-out), visibility 0s; }
+[data-veil='glass'] .foreground { opacity: 0.4; }
+[data-veil='hidden'] .foreground { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.5s var(--ease-out), visibility 0s 0.5s; }
+.veil-toggle { position: fixed; right: 12px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 30; min-height: 44px; padding: 0 var(--s4); background: color-mix(in srgb, var(--paper-2) 94%, transparent); color: var(--ink); border: 1px solid var(--rule); font-weight: 500; }
+@media (min-width: 640px) { .veil-toggle { bottom: 16px; right: 16px; } }
+@media (prefers-reduced-motion: reduce) { .foreground { transition: none; } }

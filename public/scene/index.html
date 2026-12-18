@@ -23,14 +23,40 @@
   // instead of an empty page. The parent app then still has art behind the panel, just not animated.
   const mood = new URLSearchParams(location.search).get('mood') === 'night' ? 'night' : 'dusk';
   let shown = false;
+  function stillFallback() {
+    Object.assign(document.body.style, { background: 'url(fallback-' + mood + '.png) center / cover no-repeat', imageRendering: 'pixelated' });
+  }
   function fallback() {
     if (shown) return; shown = true;
     document.getElementById('view').style.display = 'none';
-    Object.assign(document.body.style, { background: 'url(fallback-' + mood + '.png) center / cover no-repeat', imageRendering: 'pixelated' });
+    const q = new URLSearchParams(location.search);
+    // Live Canvas2D version of the still; the CSS still image is the last resort if the module cannot load.
+    import('./live-fallback.js')
+      .then((m) => m.startLiveFallback({ mood, paused: q.get('paused') === '1' }))
+      .catch(stillFallback);
   }
   addEventListener('error', fallback);
   addEventListener('unhandledrejection', fallback);
 </script>
-<script type="module" src="main.js"></script>
+<script type="module">
+  // ?force=fallback skips the WebGL engine (QA hook for the live fallback).
+  // ANGLE's D3D11 backend (Windows default) needs ~35 s of blocking shader compilation for the engine's GI passes at
+  // full quality, which would freeze the whole app on first load; quality "low" skips them (~6 s, near-identical look).
+  function d3d11() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const hit = !!ext && /direct3d|d3d11/i.test(String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
+      if (gl) { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }
+      return hit;
+    } catch (e) { return false; }
+  }
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('force') === 'fallback') fallback();
+  else {
+    if (d3d11() && qs.get('q') !== 'high') { qs.set('q', 'low'); history.replaceState(null, '', '?' + qs); }
+    import('./main.js');
+  }
+</script>
 </body>
 </html>

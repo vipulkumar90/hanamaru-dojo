@@ -6,6 +6,7 @@ const KEY = 'hmd-lang'
 const EVENT = 'hmd-language-change'
 
 const ja = {
+  'Panel: Solid': 'パネル：通常', 'Panel: Glass': 'パネル：半透明', 'Panel: Hidden': 'パネル：非表示',
   'Scene: Live': '風景：動く', 'Scene: Still': '風景：静止', 'Scene: Off': '風景：なし',
   'Light / dark': 'ライト／ダーク', 'Language': '表示言語', 'Loading…': '読み込み中です…',
   'Today': '今日', 'History': '履歴', 'Students': '受講者', 'Compare': '比較', 'Main': 'メインメニュー', 'Sign out': 'ログアウト',

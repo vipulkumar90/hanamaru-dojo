@@ -4,6 +4,7 @@ import { api, AppCtx, type SessionInfo } from './api'
 import { errorText, useLang } from './i18n'
 import { DisplayTools } from './components/DisplayTools'
 import { SceneBackground } from './components/SceneBackground'
+import { VeilToggle } from './components/VeilToggle'
 import type { Board } from './game/types'
 import { StampDefs } from './components/Stamp'
 import Compare from './pages/Compare'
@@ -16,7 +17,7 @@ import StudentBoard from './pages/StudentBoard'
 type Boot = { session: SessionInfo; needSetup: boolean; board: Board | null } | null
 
 export default function App() {
-  return <><SceneBackground /><AppContent /></>
+  return <><SceneBackground /><VeilToggle /><div className="foreground"><AppContent /></div></>
 }
 
 function AppContent() {
