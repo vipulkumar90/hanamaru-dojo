@@ -188,6 +188,25 @@ a.link { display: inline-flex; align-items: center; }
 .empty { padding: var(--s7) 0; max-width: 32rem; }
 .empty h2 { font-size: 1.6rem; margin-bottom: var(--s2); }
 
+/* Change log: a quiet reading list with native keyboard disclosure controls. */
+.audit-list { list-style: none; padding: 0; margin: 0 0 var(--s5); }
+.audit-entry { padding: var(--s5) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.audit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); color: var(--muted); font-size: .875rem; }
+.audit-entry h2 { font-size: 1.2rem; margin-top: var(--s2); }
+.audit-action { border: 1px solid currentColor; padding: 0 var(--s2); font-weight: 700; }
+.audit-created { border-radius: 999px; }
+.audit-edited { border-style: dashed; }
+.audit-deleted { border-width: 3px; border-style: double; color: var(--stamp); }
+.audit-entry summary { cursor: pointer; min-height: 44px; padding-block: var(--s2); width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+.audit-diff { padding-left: var(--s5); margin: var(--s2) 0; }
+.audit-diff li { padding-block: var(--s2); }
+.audit-diff strong { font-weight: 500; }
+.audit-values { display: block; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+.audit-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s4); }
+.audit-facts dd { margin: 0; }
+.audit-log .btn { transition: none; }
+@media (prefers-reduced-motion: reduce) { .audit-log .btn:active { transform: none; } }
+
 /* comparison: shared axes and labelled pairs, with shape as well as colour */
 .compare h1 span { font-size: 0.55em; color: var(--muted); }
 .compare-toggle { display: flex; align-items: center; gap: var(--s2); min-height: 44px; width: fit-content; cursor: pointer; }

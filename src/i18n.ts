@@ -6,6 +6,17 @@ const KEY = 'hmd-lang'
 const EVENT = 'hmd-language-change'
 
 const ja = {
+  'Change log': '変更記録', 'All': 'すべて', 'Edits': '編集', 'Deletes': '削除',
+  'Created': '作成', 'Edited': '編集済み', 'Deleted': '削除済み', 'View details': '詳細を表示',
+  'Load older': '以前の記録を読み込む', 'Try again': 'もう一度試す', 'Filter changes': '変更記録を絞り込む',
+  'No changes recorded yet.': '変更記録はまだありません。',
+  'No matching changes loaded. Try another filter or load older entries.': '該当する記録はありません。別の絞り込みを選ぶか、以前の記録を読み込んでください。',
+  'Name': '名前', 'Color': '色', 'Score': '点数', 'Answer details': '各問の点数', 'No value': '記録なし', 'changed to': '変更後：',
+  'Student PIN reset. No PIN values are recorded.': '受講者の暗証番号を再発行しました。暗証番号の値は記録されません。',
+  'Sensei PIN changed. No PIN values are recorded.': '先生の暗証番号を変更しました。暗証番号の値は記録されません。',
+  'This snapshot exceeded the size limit. Details are unavailable.': '記録のサイズが上限を超えたため、詳細を表示できません。',
+  'Test {date} ({name})': 'テスト {date}（{name}）', 'Student {name}': '受講者 {name}', 'Sensei': '先生',
+  'Bad log cursor': '記録の読み込み位置が正しくありません。画面を更新してください。',
   'Panel: Solid': 'パネル：通常', 'Panel: Glass': 'パネル：半透明', 'Panel: Hidden': 'パネル：非表示',
   'Scene: Live': '風景：動く', 'Scene: Still': '風景：静止', 'Scene: Off': '風景：なし',
   'Light / dark': 'ライト／ダーク', 'Language': '表示言語', 'Loading…': '読み込み中です…',

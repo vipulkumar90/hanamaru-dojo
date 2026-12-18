@@ -12,6 +12,7 @@ import Login from './pages/Login'
 import Today from './pages/Today'
 import History from './pages/History'
 import Students from './pages/Students'
+import Log from './pages/Log'
 import StudentBoard from './pages/StudentBoard'
 
 type Boot = { session: SessionInfo; needSetup: boolean; board: Board | null } | null
@@ -70,6 +71,7 @@ function AppContent() {
             <Route path="/" element={sensei ? <Today /> : <StudentBoard />} />
             {sensei && <Route path="/history" element={<History />} />}
             {sensei && <Route path="/students" element={<Students />} />}
+            {sensei && <Route path="/log" element={<Log />} />}
             {sensei && <Route path="/compare" element={<Compare />} />}
             {sensei && <Route path="/student/:id" element={<StudentBoard />} />}
             <Route path="*" element={<Navigate to="/" replace />} />

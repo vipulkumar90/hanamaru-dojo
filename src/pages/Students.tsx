@@ -57,7 +57,7 @@ export default function Students() {
 
   return (
     <section>
-      <div className="head"><h1>{t("Students")}</h1></div>
+      <div className="head"><h1>{t("Students")}</h1><Link className="link" to="/log">{t('Change log')}</Link></div>
       {shown && (
         <div className="section" role="status">
           <p>{t('PIN for {name}. It is shown only now, so share it before leaving this screen.', { name: shown.name })}</p>

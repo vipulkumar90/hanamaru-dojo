@@ -2,6 +2,8 @@ import { hashPin, hmac, randomPin, safeEqual, verifyPin } from './crypto'
 import { clearCookie, makeCookie, readSession, type Session } from './session'
 import { analyze, partnerMap } from '../src/game/analyze'
 import type { Board, SaveBody, Template, Test } from '../src/game/types'
+import { snapshotsEqual, studentSnapshot, testSnapshot, type AuditSnapshot } from '../src/game/audit'
+import { audit } from './audit'
 
 const COLORS = ['#2f4a7a', '#5b7a3a', '#a4532f', '#6b4a7a']
 const MAX_FAILS = 10
@@ -98,16 +100,26 @@ async function board(env: Env, s: Session): Promise<Board> {
   }
 }
 
+async function readTest(env: Env, id: number, tpls: Template[], students: { id: number; name: string }[]) {
+  const row = await env.DB.prepare('SELECT id,date,template_id,note FROM tests WHERE id=?').bind(id).first<{ id: number; date: string; template_id: number; note: string }>()
+  if (!row) throw bad('Not found', 404)
+  const { results } = await env.DB.prepare('SELECT student_id,section_key,value,detail FROM scores WHERE test_id=?').bind(id).all<{ student_id: number; section_key: string; value: number; detail: string | null }>()
+  const tpl = tpls.find((t) => t.id === row.template_id)
+  if (!tpl) throw bad('Unknown template')
+  return testSnapshot({ id, date: row.date, templateId: row.template_id, note: row.note, scores: results.map((s) => ({ studentId: s.student_id, sectionKey: s.section_key, value: s.value, detail: s.detail ? JSON.parse(s.detail) : null })) }, tpl, students)
+}
+
 async function saveTest(env: Env, id: number | null, b: SaveBody) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '')) throw bad('Bad date')
-  const tpl = (await templates(env)).find((t) => t.id === b.templateId)
+  const tpls = await templates(env)
+  const tpl = tpls.find((t) => t.id === b.templateId)
   if (!tpl) throw bad('Unknown template')
-  const { results: known } = await env.DB.prepare('SELECT id FROM students WHERE archived=0').all<{ id: number }>()
+  const { results: known } = await env.DB.prepare('SELECT id,name,archived FROM students ORDER BY id').all<{ id: number; name: string; archived: number }>()
   const stmts: D1PreparedStatement[] = []
   const rows: [number, string, number, string | null][] = []
   for (const [sidStr, secs] of Object.entries(b.scores ?? {})) {
     const sid = Number(sidStr)
-    if (!known.some((k) => k.id === sid)) throw bad('Unknown student')
+    if (!known.some((k) => k.id === sid && !k.archived)) throw bad('Unknown student')
     for (const sec of tpl.sections) {
       const v = secs[sec.key]
       if (!v) continue
@@ -118,18 +130,23 @@ async function saveTest(env: Env, id: number | null, b: SaveBody) {
     }
   }
   if (!rows.length) throw bad('No scores')
-  let testId = id
+  const note = (b.note ?? '').slice(0, 200)
+  const before = id === null ? null : await readTest(env, id, tpls, known)
+  const after = testSnapshot({ id: id ?? 0, date: b.date, templateId: b.templateId, note, scores: rows.map(([studentId, sectionKey, value, detail]) => ({ studentId, sectionKey, value, detail: detail ? JSON.parse(detail) : null })) }, tpl, known)
+  if (before && snapshotsEqual(before, after)) return { id }
   if (id === null) {
-    const r = await env.DB.prepare('INSERT INTO tests(date,template_id,note) VALUES(?,?,?)').bind(b.date, b.templateId, (b.note ?? '').slice(0, 200)).run()
-    testId = r.meta.last_row_id
+    stmts.push(env.DB.prepare('INSERT INTO tests(date,template_id,note) VALUES(?,?,?)').bind(b.date, b.templateId, note))
   } else {
-    if (!(await env.DB.prepare('SELECT 1 FROM tests WHERE id=?').bind(id).first())) throw bad('Not found', 404)
-    stmts.push(env.DB.prepare('UPDATE tests SET date=?,template_id=?,note=? WHERE id=?').bind(b.date, b.templateId, (b.note ?? '').slice(0, 200), id))
+    stmts.push(env.DB.prepare('UPDATE tests SET date=?,template_id=?,note=? WHERE id=?').bind(b.date, b.templateId, note, id))
     stmts.push(env.DB.prepare('DELETE FROM scores WHERE test_id=?').bind(id))
   }
-  for (const [sid, key, v, d] of rows) stmts.push(env.DB.prepare('INSERT INTO scores(test_id,student_id,section_key,value,detail) VALUES(?,?,?,?,?)').bind(testId, sid, key, v, d))
-  await env.DB.batch(stmts)
-  return { id: testId }
+  for (const [sid, key, v, d] of rows) {
+    stmts.push(id === null
+      ? env.DB.prepare('INSERT INTO scores(test_id,student_id,section_key,value,detail) VALUES((SELECT MAX(id) FROM tests),?,?,?,?)').bind(sid, key, v, d)
+      : env.DB.prepare('INSERT INTO scores(test_id,student_id,section_key,value,detail) VALUES(?,?,?,?,?)').bind(id, sid, key, v, d))
+  }
+  const results = await audit(env, { action: id === null ? 'test.create' : 'test.edit', entity: 'test', entityId: id, label: `Test ${b.date} (${tpl.name})`, before, after, newTest: id === null }, stmts)
+  return { id: id ?? results![0].meta.last_row_id }
 }
 
 async function route(req: Request, env: Env): Promise<Response> {
@@ -167,20 +184,37 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   if (session.role !== 'sensei') throw bad('Sensei only', 403)
 
+  if (path === '/api/log' && method === 'GET') {
+    const rawLimit = Number(url.searchParams.get('limit') ?? 200)
+    const before = url.searchParams.get('before')
+    if (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || (before !== null && (!/^\d+$/.test(before) || !Number.isSafeInteger(Number(before)) || Number(before) < 1))) throw bad('Bad log cursor')
+    const limit = Math.min(rawLimit, 200)
+    const { results } = await env.DB.prepare('SELECT id,at,actor,action,entity,entity_id,label,before_json,after_json FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?')
+      .bind(before === null ? Number.MAX_SAFE_INTEGER : Number(before), limit + 1)
+      .all<{ id: number; at: string; actor: string; action: string; entity: string; entity_id: number | null; label: string; before_json: string | null; after_json: string | null }>()
+    return Response.json({ entries: results.slice(0, limit).map(({ before_json, after_json, ...row }) => ({ ...row, before: before_json ? JSON.parse(before_json) as AuditSnapshot : null, after: after_json ? JSON.parse(after_json) as AuditSnapshot : null })), nextBefore: results.length > limit ? results[limit - 1].id : null })
+  }
+
   if (path === '/api/students' && method === 'POST') {
     const { name } = await body<{ name: string }>()
     const n = (name ?? '').trim().slice(0, 40)
     if (!n) throw bad('Name needed')
     const { pin, h } = await newStudentPin(env)
     const { results } = await env.DB.prepare('SELECT COUNT(*) AS c FROM students').all<{ c: number }>()
-    const r = await env.DB.prepare('INSERT INTO students(name,pin_hmac,color) VALUES(?,?,?)').bind(n, h, COLORS[results[0].c % COLORS.length]).run()
+    const color = COLORS[results[0].c % COLORS.length]
+    const r = await env.DB.prepare('INSERT INTO students(name,pin_hmac,color) VALUES(?,?,?)').bind(n, h, color).run()
+    await audit(env, { action: 'student.add', entity: 'student', entityId: r.meta.last_row_id, label: `Student ${n}`, after: studentSnapshot({ name: n, color }) })
     return Response.json({ id: r.meta.last_row_id, pin })
   }
   const pinReset = /^\/api\/students\/(\d+)\/pin$/.exec(path)
   if (pinReset && method === 'POST') {
+    const id = Number(pinReset[1])
+    const student = await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(id).first<{ name: string }>()
+    if (!student) throw bad('Not found', 404)
     const { pin, h } = await newStudentPin(env)
     const r = await env.DB.prepare('UPDATE students SET pin_hmac=? WHERE id=?').bind(h, Number(pinReset[1])).run()
     if (!r.meta.changes) throw bad('Not found', 404)
+    await audit(env, { action: 'student.pin_reset', entity: 'student', entityId: id, label: `Student ${student.name}` })
     return Response.json({ pin })
   }
   if (path === '/api/pin' && method === 'POST') {
@@ -190,13 +224,17 @@ async function route(req: Request, env: Env): Promise<Response> {
     if (!isPin(next)) throw bad('PIN must be 6-12 digits')
     if (await pinTaken(env, next)) throw bad('Pick a different PIN')
     await env.DB.prepare('UPDATE settings SET value=? WHERE key=?').bind(await hashPin(next), 'sensei_pin').run()
+    await audit(env, { action: 'sensei.pin_change', entity: 'sensei', entityId: null, label: 'Sensei' })
     return Response.json({ ok: true })
   }
   if (path === '/api/tests' && method === 'POST') return Response.json(await saveTest(env, null, await body<SaveBody>()))
   const one = /^\/api\/tests\/(\d+)$/.exec(path)
   if (one && method === 'PUT') return Response.json(await saveTest(env, Number(one[1]), await body<SaveBody>()))
   if (one && method === 'DELETE') {
-    await env.DB.batch([env.DB.prepare('DELETE FROM scores WHERE test_id=?').bind(Number(one[1])), env.DB.prepare('DELETE FROM tests WHERE id=?').bind(Number(one[1]))])
+    const id = Number(one[1])
+    const { results: students } = await env.DB.prepare('SELECT id,name FROM students ORDER BY id').all<{ id: number; name: string }>()
+    const before = await readTest(env, id, await templates(env), students)
+    await audit(env, { action: 'test.delete', entity: 'test', entityId: id, label: `Test ${before.date} (${before.template.name})`, before }, [env.DB.prepare('DELETE FROM scores WHERE test_id=?').bind(id), env.DB.prepare('DELETE FROM tests WHERE id=?').bind(id)])
     return Response.json({ ok: true })
   }
   throw bad('Not found', 404)
