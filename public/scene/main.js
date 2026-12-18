@@ -1,11 +1,11 @@
-// A valley in two keys. Viewport-scaled whole-pixel art; a closed 12 s, 30 Hz motion score.
+// A valley in two keys. Viewport-scaled whole-pixel art; a closed 12 s, 60 Hz motion score; native-vsync air lives in particles.js.
 // API reference: pixelcore surfaces 1/2/3/6; light 14/19/20/21; motion 3/4; formats 5.
 import plan from './plan.json' with { type: 'json' };
 import {
   createApp, setFrame, bakeScene, paintSurface, shapeRect, shapePoly, shapeEllipse,
-  shapeCurve, shapeFn, shapeHas, shapeProfile, shapeBlob, formFlat, formPlane, formRound, formRelief, formHeight,
+  shapeCurve, shapeFn, shapeHas, shapeProfile, formFlat, formPlane, formRound, formRelief, formHeight,
   formBevel, formRidged, OCC_CAST, bakeReflection, bakeOcclusion,
-  createLife, fieldOf, createWarp, createPart, createSprite, liftArt, makeStyle,
+  createLife, fieldOf, createWarp, createPart, createSprite, liftArt,
   makeRng, valueNoise, skyGradient, hexToLinear, mixHex,
   mergeEnv, withUrlEnv, keyLight, buildPalette, registerPalette, litRamp, paletteBudget,
 } from './engine/pixelcore.js';
@@ -34,7 +34,7 @@ const P = NIGHT ? {
   hills: [0x192e43,0x254357,0x36596a,0x4a6c78],
   water: [0x1b344c,0x25495c,0x356174,0x4e7e89,0x719b9e],
   bark: [0x152435,0x223347,0x35495a,0x4b606b,0x6a7e84],
-  pink: [0x90385a,0xd0587f,0xf792ae,0xffd3dc],
+  pink: [0x653959,0xa36092,0xd392bc,0xf2c3df],
   rock: [0x192b3e,0x2d4557,0x425e6c,0x61818a],
   grass: [0x19313e,0x294a53,0x426971,0x668c88],
   wood: [0x273141,0x4b4c58,0x726369,0x9b8881],
@@ -47,7 +47,7 @@ const P = NIGHT ? {
   hills: [0x34344e,0x51415f,0x79536e,0xa47686],
   water: [0x704a70,0x98617c,0xc7828c,0xe9a099,0xf6be9f],
   bark: [0x192337,0x303044,0x523b50,0x78525a,0xa3776c],
-  pink: [0x9d3f66,0xd8628b,0xff9bb7,0xffd0cf],
+  pink: [0xb64c76,0xdd668e,0xffa5bd,0xffdedf],
   rock: [0x2c2d40,0x494052,0x695563,0x937577],
   grass: [0x2c3542,0x485052,0x6b6962,0x99917a],
   wood: [0x4d303c,0x794a4c,0xa76c5d,0xd59473],
@@ -61,6 +61,7 @@ const SKY = Array.from({length:25},(_,i)=>{
 const STAR = [0x7093bc,0xb9d4ed,0xe5eff6];
 const MOON_TONES = [0xd0cbb8,0xe0d9c0,P.disc];
 const CLOUD_TONES = [mixHex(P.cloud,P.sky[2],NIGHT?.65:.42),P.cloud];
+const BLOSSOM_WHITE = NIGHT ? 0xf5e8ff : 0xfff4ef;
 
 // Fixed camera, real depth planes. Background art/reflections stay in each plane's own px.
 const LAYERS = [
@@ -100,7 +101,7 @@ const palSpec = {ramps:[SKY,...materialRamps,
   ...[P.grass,P.rock,P.water].map(r=>litRamp(r,hexToLinear(0xf2da84).map(c=>c*.8),{fill:ENV.ambient.near,steps:5,from:0,to:1,litClamp:1})),
   ...reflectedRamps,...reflectedRamps.map((r,i)=>litRamp(r,keyMax.map(c=>c*.28),
     {fill:ENV.ambient.far,steps:6,from:0,to:1,litClamp:1,fog:hexToLinear(P.haze),fogAmount:[.5,.5,.3,.15][i]})),
-],colors:[P.disc,...CLOUD_TONES,P.accent,0xe8d8a2,0xf2da84,...STAR,...(NIGHT?MOON_TONES:[])]};
+],colors:[P.disc,...CLOUD_TONES,P.accent,BLOSSOM_WHITE,0xe8d8a2,0xf2da84,...STAR,...(NIGHT?MOON_TONES:[])]};
 const paletteInfo = paletteBudget(palSpec);
 if (!paletteInfo.ok) throw new Error(paletteInfo.message);
 registerPalette('valley',buildPalette(palSpec));
@@ -129,13 +130,25 @@ const masses = {
     [.48,.61],[.56,.60],[.62,.62],[.70,.61],[.77,.57],[.85,.55],[.94,.535],[1,.55],
     [1,.705],[0,.705]],
 };
-// Seven primary crowns, with open branch channels between them.
-const shelves = [
-  [.025,.065,.135,.085],[.235,.045,.145,.075],[.115,.185,.145,.075],
-  [.335,.19,.115,.060],[.015,.305,.100,.080],[.205,.325,.115,.060],[.355,.385,.075,.045],
+// Branch-grown flowering boughs; each continuous mask follows a different fork.
+const TREE_BRANCHES = [
+  [[.055,.48],[.12,.32],[.22,.245],[.32,.17],[.45,.135]],
+  [[.075,.38],[.10,.23],[.16,.14],[.24,.085],[.30,.015]],
+  [[.04,.52],[.105,.43],[.19,.385],[.30,.34],[.40,.30]],
+  [[.08,.31],[.055,.205],[.035,.15],[-.025,.10]],
+  [[.18,.265],[.24,.27],[.30,.23],[.36,.23]],
+  [[.13,.19],[.20,.19],[.265,.15],[.335,.13]],
+  [[.20,.385],[.22,.44],[.30,.46],[.34,.485]],
 ];
-const cloudArt = [], mistArt = [], grassArt = [], bankPetalArt = [], crownArt = [], blossomGlints = [];
-let reflectionPixels=0, paintedBlossoms=0;
+const shelves = TREE_BRANCHES;
+const cloudArt = [], mistArt = [], grassArt = [], bankPetalArt = [], crownArt = [], smokeArt = [];
+const canopyEmit=[];
+let reflectionPixels=0, paintedBlossoms=0, boatArt;
+const storyLights=[];
+function fbm(x,y,seed) {
+  return (valueNoise(x,y,seed)+.5*valueNoise(x*2.07,y*2.07,seed+1)+
+    .25*valueNoise(x*4.13,y*4.13,seed+2)+.125*valueNoise(x*8.31,y*8.31,seed+3))/1.875;
+}
 
 function skyPaint(pb) {
   pb.brush({z:Z.sky,occ:0,emis:0,mat:{unlit:true}});
@@ -201,7 +214,7 @@ function ridgeAt(name,x) {
   const m1=(q[1]-a[1])/(q[0]-a[0])*(b[0]-a[0]);
   const smooth=(2*t**3-3*t*t+1)*a[1]+(t**3-2*t*t+t)*m0+(-2*t**3+3*t*t)*b[1]+(t**3-t*t)*m1;
   const seed=SEED+name.length*15,amp=px(name==='hills'?6:name==='range'?7:9);
-  return Y(smooth)+amp*((valueNoise(x*.035,1,seed)-.5)+.52*(valueNoise(x*.10,3,seed+1)-.5)+.22*(valueNoise(x*.25,5,seed+2)-.5));
+  return Y(smooth)+amp*1.5*(fbm(x/(unit*19),name.length,seed)-.5);
 }
 function mountainPaint(pb,name) {
   const foot=Y(name==='hills'?.705:.625);
@@ -225,16 +238,17 @@ function mountainPaint(pb,name) {
     paint(pb,snow,terrain,mat('snow',{body:3}),Z.range-.008);
   }
   if(name==='hills') {
-    // Overlapping crowns rooted in the hillside, with an irregular scalloped skyline.
+    // Broken pointed treeline: varied heights, gaps, and paired sloping boughs.
     const f=makeRng(SEED+55);
-    for(let i=0;i<Math.max(34,I(W/5));i++) {
-      const x=I(i*W/Math.max(34,I(W/5))+f.int(-3,3)), y=I(ridgeAt(name,x))+f.int(2,5);
+    for(let x=0;x<W;x+=px(f.range(2,5))) {
+      const y=I(ridgeAt(name,x))+px(2),h=px(f.range(2,6)),w=px(f.range(1,3));
       if(x>X(.60)&&x<X(.77))continue;
-      const h=px(f.int(3,7)),w=px(f.int(4,10)),crown=shapeBlob(x,y,w,h,{amp:.25,lobes:f.int(4,7),seed:SEED+i});
-      paint(pb,crown,formRound({of:'dome',box:[crown.x,crown.y,crown.w,crown.h],bands:3,light:lightVector}),
-        mat('hills',{body:i%5===0?0:1}),Z.hills-.01);
+      polygon(pb,[[x-w,y],[x-w*.45,y-h*.55],[x,y-h],[x+w*.35,y-h*.43],[x+w,y]],
+        'hills',Z.hills-.01,formPlane({yaw:-20}),{body:f()>.8?0:1});
     }
+    settlementPaint(pb);
   }
+  if(name==='far')shrinePaint(pb);
   // Narrow angular mist streamers: each is attached to this plane, translated in shared wind.
   const w=X(name==='far'?.56:.44), h=px(8);
   const art=createSprite(w,h,{z:Z[name]-.015});
@@ -320,11 +334,11 @@ function bankPaint(pb) {
   // Dedicated seed stream: adding meadow detail cannot perturb the airborne petal score.
   const meadow=makeRng(SEED+405);
   const patches=[
-    [.105,.651,.078,.016,15],[.28,.675,.072,.017,15],[.425,.695,.051,.016,12],
-    [.105,.696,.065,.018,15],[.245,.716,.072,.021,18],[.375,.731,.047,.014,10],
-    [.09,.754,.065,.022,17],[.22,.769,.074,.019,16],[.055,.814,.061,.025,15],
-    [.135,.853,.048,.023,12],[.035,.932,.055,.024,12],[.16,.963,.068,.027,15],
-    [.845,.750,.035,.012,5],[.965,.747,.036,.016,7],
+    [.105,.651,.035,.012,7],[.28,.675,.021,.010,3],[.425,.695,.025,.010,5],
+    [.105,.696,.025,.010,4],[.245,.716,.031,.013,10],[.375,.731,.018,.009,2],
+    [.09,.754,.025,.012,8],[.22,.769,.031,.011,3],[.055,.814,.022,.014,8],
+    [.135,.853,.020,.012,2],[.035,.932,.025,.013,5],[.16,.963,.028,.016,8],
+    [.845,.750,.018,.008,2],[.965,.747,.020,.010,4],
   ];
   for(const [fx,fy,fw,fh,count]of patches)for(let n=0;n<count;n++) {
     const a=meadow.range(0,Math.PI*2),r=Math.sqrt(meadow()),x=X(fx+Math.cos(a)*fw*r),y=Y(fy+Math.sin(a)*fh*r);
@@ -339,8 +353,8 @@ function bankPaint(pb) {
         (bx,by)=>by>=y-height*hi&&by<=y-height*lo&&shapeHas(land,bx,by));
       paint(pb,blades,formPlane({pitch:42,yaw:-25}),mat('grass',{body:step}),Z.bank-.021,band);
     }
-    if(n%4===0) {
-      const colors=NIGHT?[P.snow[0],P.wood[3]]:[P.grass[3],P.pink[2],P.hills[2]];
+    if(n===0&&count>=7) {
+      const colors=NIGHT?[P.snow[0],P.wood[3]]:[P.grass[3],P.pink[2]];
       paint(pb,shapeRect(x+lean,y-height-1,n%8===0?S.px(2):1,1),formFlat(),
         {ramp:[colors[n%colors.length]],body:0},Z.bank-.023,land);
     }
@@ -379,9 +393,9 @@ function bankPaint(pb) {
     }
     grassArt.push({art,x:x-I(w/2),y:y-h+1,phase:meadow.range(.1,1.1)});
   };
-  for(const [fx,fy,w,h]of [[.15,.715,13,8],[.30,.743,11,7],[.04,.788,16,10],[.17,.795,9,6],
-    [.06,.853,14,9],[.12,.894,12,8],[.21,.968,17,11],[.87,.757,9,6],[.965,.764,10,7]])
-    if(shapeHas(land,X(fx),Y(fy)))tuft(X(fx),Y(fy),w,h,5);
+  for(const [fx,fy,w,h]of [[.15,.715,19,12],[.04,.788,23,15],
+    [.06,.853,19,13],[.21,.968,25,17],[.965,.764,13,9]])
+    if(shapeHas(land,X(fx),Y(fy)))tuft(X(fx),Y(fy),w,h,7);
   for(const [fy,side]of [[.775,-1],[.824,-1],[.868,-1],[.754,1]]) {
     const y=Y(fy);let x=side<0?0:W-1;
     while(x>=0&&x<W&&!inRiver(x,y))x-=side;
@@ -389,8 +403,9 @@ function bankPaint(pb) {
     if(shapeHas(land,x,y))tuft(x,y,10,meadow.range(8,14),meadow.int(3,6),true);
   }
   // Fallen clusters belong to the ground; a few slide one whole pixel in the shared wind.
-  for(let n=0;n<34;n++) {
-    const p=patches[n%patches.length],x=X(p[0]+meadow.range(-p[2],p[2])),y=Y(p[1]+meadow.range(-p[3],p[3]));
+  const fallen=[[.12,.70,.016,.010,5],[.23,.755,.022,.008,7],[.075,.83,.014,.012,4],[.18,.955,.018,.010,3]];
+  for(const [fx,fy,fw,fh,count]of fallen)for(let n=0;n<count;n++) {
+    const x=X(fx+meadow.range(-fw,fw)),y=Y(fy+meadow.range(-fh,fh));
     if(!shapeHas(land,x,y)||nearWater(x,y,px(4)))continue;
     const w=S.px(3),art=createSprite(w+1,S.px(2),{z:Z.bank-.05});
     paint(art,shapeRect(0,0,w,1),formFlat(),mat('pink',{body:NIGHT?1:2}),Z.bank-.05);
@@ -402,6 +417,7 @@ function bankPaint(pb) {
     }
   }
   bridgePaint(pb);
+  mooringPaint(pb);
   bakeOcclusion(pb,{reach:3,gap:4,levels:2,contact:.7,crevice:.5});
 }
 function bridgePaint(pb) {
@@ -437,6 +453,76 @@ function bridgePaint(pb) {
   paint(pb,shapeRect(tx-I(tw/2),ty+px(6),tw,px(2)),formPlane({pitch:30}),mat('wood',{body:2}),.46);
 }
 
+function settlementPaint(pb) {
+  // The old ridge shrine overlooks three charcoal-burners' houses on the eastern slope.
+  const window=(x,y,z,dim=false)=>{
+    paint(pb,shapeRect(x,y,px(2),px(2)),formFlat(),
+      {ramp:[dim?P.wood[3]:0xe8d8a2],body:0,emis:dim?65:105},z);
+    storyLights.push({x,y,radius:px(dim?8:13),color:hexToLinear(0xf2da84),
+      intensity:dim?.12:.28,soft:true,kind:'point',gi:0});
+  };
+  for(const [fx,dy,size]of [[.855,10,1],[.914,15,.82],[.966,10,.68]]) {
+    const houseScale=size*Math.min(1,Math.max(.45,W/(H*1.4)));
+    const x=X(fx),y=I(ridgeAt('hills',x))+px(dy),w=px(12*houseScale),h=px(7*houseScale);
+    polygon(pb,[[x-w/2,y],[x-w/2,y-h],[x+w/2,y-h],[x+w/2,y]],'wood',Z.hills-.022,
+      formPlane({yaw:22}),{body:0});
+    polygon(pb,[[x-w*.68,y-h],[x-w*.13,y-h-px(4*houseScale)],[x+w*.64,y-h+1],
+      [x+w*.43,y-h+px(2)],[x-w*.55,y-h+px(2)]],'bark',Z.hills-.026,formPlane({pitch:32}),{body:1});
+    window(x,y-px(4*houseScale),Z.hills-.028,NIGHT);
+    paint(pb,shapeRect(x-px(4*houseScale),y-px(3*houseScale),px(2*houseScale),px(3*houseScale)),formFlat(),mat('bark',{body:0}),Z.hills-.029);
+    if(size>.8){
+      const sw=px(12),sh=px(17),art=createSprite(sw,sh,{z:Z.hills-.03});
+      const wisp=shapeCurve([[sw*.25,sh-1],[sw*.2,sh*.74],[sw*.52,sh*.52],[sw*.40,sh*.3],[sw*.75,0]],
+        {closed:false,width:t=>Math.max(1,px(2)*(1-t)),tension:.35});
+      paint(art,wisp,formFlat(),{ramp:[mixHex(P.hills[2],P.haze,.38)],body:0,light:{receive:.4}},Z.hills-.03);
+      smokeArt.push({art,x:x-px(4),y:y-h-sh+1,phase:size});
+    }
+  }
+}
+function shrinePaint(pb) {
+  const x=X(.565),y=I(ridgeAt('far',x))+px(2),z=Z.far-.012;
+  paint(pb,shapeRect(x-px(4),y-px(9),px(8),px(10)),formPlane({yaw:20}),mat('far',{body:0}),z);
+  for(const [height,width]of [[10,9],[16,7]]) {
+    polygon(pb,[[x-px(width),y-px(height)+px(2)],[x-px(width*.7),y-px(height)],
+      [x,y-px(height+3)],[x+px(width*.7),y-px(height)],[x+px(width),y-px(height)+1],
+      [x+px(width*.55),y-px(height)+px(3)],[x-px(width*.6),y-px(height)+px(3)]],
+      'far',z-.003,formPlane({pitch:32}),{body:0});
+  }
+  paint(pb,shapeRect(x,y-px(20),1,px(4)),formFlat(),mat('far',{body:0}),z-.004);
+  const ly=y-px(5);
+  paint(pb,shapeRect(x,ly,px(NIGHT?1:2),px(2)),formFlat(),
+    {ramp:[NIGHT?P.wood[3]:0xe8d8a2],body:0,emis:NIGHT?55:100},z-.005);
+  storyLights.push({x,y:ly,radius:px(10),color:hexToLinear(0xf2da84),
+    intensity:NIGHT?.09:.22,soft:true,kind:'point',gi:0});
+}
+function mooringPaint(pb) {
+  const boatScale=clamp(W/(H*1.2),.5,1),bp=n=>px(n*boatScale);
+  const waterY=Y(.75);let bankX=W-1;
+  while(bankX>0&&!inRiver(bankX,waterY))bankX--;
+  const w=bp(33),h=bp(24),x=bankX-w-bp(3),y=waterY-bp(16),z=Z.bank-.06;
+  const art=createSprite(w,h,{z}),lx=I(w*.68),ly=bp(6);
+  polygon(art,[[1,bp(15)],[bp(6),bp(20)],[w-bp(7),bp(21)],[w-1,bp(14)],
+    [w-bp(8),bp(16)],[bp(8),bp(17)]],'wood',z,formPlane({pitch:48,yaw:-15}),{body:1,occ:OCC_CAST});
+  paint(art,shapeCurve([[bp(5),bp(15)],[I(w*.5),bp(18)],[w-bp(5),bp(15)]],{closed:false,width:1}),
+    formFlat(),mat('wood',{body:3}),z-.002);
+  for(const dx of [.28,.43,.57])paint(art,shapeCurve([[I(w*dx),bp(16)],[I(w*dx)+bp(4),bp(17)]],{closed:false,width:1}),
+    formFlat(),mat('bark',{body:0}),z-.003);
+  const support=shapeCurve([[lx+bp(5),bp(16)],[lx+bp(5),bp(2)],[lx,bp(2)],[lx,ly-bp(2)]],{closed:false,width:1,tension:.1});
+  paint(art,support,formFlat(),mat('bark',{body:1}),z-.004);
+  const lantern=shapePoly([[lx-bp(2),ly-bp(2)],[lx+bp(2),ly-bp(2)],[lx+bp(3),ly],
+    [lx+bp(2),ly+bp(4)],[lx-bp(2),ly+bp(4)],[lx-bp(3),ly]]);
+  paint(art,lantern,formRelief({shape:lantern,round:bp(2),bulge:.3}),
+    {ramp:[P.wood[2],P.wood[3],0xe8d8a2],body:2,emis:110},z-.005);
+  for(const dy of [-2,4])paint(art,shapeRect(lx-bp(2),ly+bp(dy),bp(4),1),formFlat(),mat('bark',{body:1}),z-.006);
+  const postX=bankX+bp(2);
+  paint(pb,shapeRect(postX,waterY-bp(7),bp(2),bp(8)),formPlane({yaw:20}),mat('wood',{body:1}),z-.008);
+  const rope=shapeCurve([[postX,waterY-bp(5)],[bankX-bp(4),waterY-bp(2)],[x+w-bp(3),waterY-bp(1)]],
+    {closed:false,width:1,tension:.3});
+  paint(pb,rope,formFlat(),mat('wood',{body:2}),z-.009);
+  boatArt={art,x,y,lx,ly,waterY,light:{x:x+lx,y:y+ly,radius:bp(31),
+    color:hexToLinear(0xf2da84),intensity:NIGHT?.40:.30,soft:true,kind:'point',gi:0}};
+}
+
 function treePaint(pb) {
   // The trunk bends twice and forks across open sky. Uneven limb tapers are intentional.
   const trunk=shapeCurve(pts([[-.035,.91],[.03,.91],[.08,.925],[.13,.91],[.16,.925],
@@ -470,64 +556,160 @@ function treePaint(pb) {
     const fissure=shapeCurve(path,{width:n%2?1:2,tension:.4});
     paint(pb,fissure,formBevel(fissure,{width:1,profile:'groove'}),mat('bark',{body:0}),Z.tree-.002,trunk);
   }
-  const branches=[
-    [[.055,.48],[.12,.32],[.22,.245],[.32,.17],[.45,.135]],
-    [[.075,.38],[.10,.23],[.16,.14],[.24,.085],[.30,.015]],
-    [[.04,.52],[.105,.43],[.19,.385],[.30,.34],[.40,.30]],
-    [[.08,.31],[.055,.205],[.035,.15],[-.025,.10]],
-    [[.18,.265],[.24,.27],[.30,.23],[.36,.23]],
-    [[.13,.19],[.20,.19],[.265,.15],[.335,.13]],
-    [[.20,.385],[.22,.44],[.30,.46],[.34,.485]],
-  ];
-  for(let n=0;n<branches.length;n++) {
-    const s=shapeCurve(pts(branches[n]),{width:t=>(n<3?14:7)*unit*(1-t)**1.2+1,tension:.4});
-    paint(pb,s,formRelief({shape:s,round:px(4),bulge:.4,grain:[.1,12]}),bark,Z.tree-.008);
+  for(let n=0;n<TREE_BRANCHES.length;n++) {
+    const branch=shapeCurve(pts(TREE_BRANCHES[n]),{width:t=>(n<3?12:5)*unit*(1-t)**1.4+1,tension:.4});
+    paint(pb,branch,formRelief({shape:branch,round:px(3),bulge:.4,grain:[.1,12]}),bark,Z.tree-.008);
   }
-  const bloomRng=makeRng(SEED+77);
-  for(let shelf=0;shelf<shelves.length;shelf++) {
-    const [fx,fy,fw,fh]=shelves[shelf], count=clamp(I(fw*W/3),7,24);
-    const bx=X(fx),by=Y(fy),brx=Math.max(7,X(fw)),bry=Math.max(6,Y(fh));
+  const flowers=makeRng(SEED+77),flat=formFlat(),canopyLower=new Int16Array(W);
+  for(let shelf=0;shelf<TREE_BRANCHES.length;shelf++) {
+    const path=pts(TREE_BRANCHES[shelf]).slice(shelf<3?2:1),seed=SEED+700+shelf*31;
+    // Sample the SAME curved branch centreline, then grow upward and outward from it.
+    const curve=shapeCurve(path,{closed:false,width:1,tension:.4});
+    const rx=Math.max(px(7),Math.min(px(shelf<3?33:25),X(shelf<3?.078:.064))),ry=px(shelf<3?24:18);
+    const x=Math.max(0,curve.x-rx-px(8)),y=Math.max(0,curve.y-ry-px(14));
+    const w=Math.min(W-x,curve.w+rx*2+px(16)),h=Math.min(H-y,curve.h+ry*2+px(22));
+    const axes=[];
+    for(let by=curve.y;by<curve.y+curve.h;by++)for(let bx=curve.x;bx<curve.x+curve.w;bx++)
+      if(shapeHas(curve,bx,by))axes.push([bx,by-px(8)]);
+    const densities=new Float32Array(w*h),relief=new Float32Array(w*h);
+    for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++) {
+      const bx=x+xx,by=y+yy,wx=bx+px(12)*(fbm(bx/px(29),by/px(25),seed)-.5);
+      const wy=by+px(11)*(fbm(bx/px(23),by/px(28),seed+8)-.5);
+      let radial=-100;
+      const pendant=.9*Math.max(0,(fbm(wx/px(7),2,seed+58)-.5)*2);
+      for(const a of axes){
+        const lowerRadius=ry*(1+(wy>a[1]?pendant:0));
+        radial=Math.max(radial,1-((wx-a[0])/rx)**2-((wy-a[1])/lowerRadius)**2);
+      }
+      const lump=fbm(wx/px(14),wy/px(11),seed+16),fine=fbm(bx/px(3),by/px(3),seed+24);
+      const i=yy*w+xx;
+      // A hanging edge is narrower and more torn than the sun-facing crown.
+      densities[i]=radial+.95*(lump-.5)+.18*(fine-.5);
+      relief[i]=lump;
+    }
+    const foliage=shapeFn(x,y,w,h,(bx,by)=>{
+      const i=(by-y)*w+bx-x,d=densities[i];
+      // Branch windows are coherent holes; teeth at the edge are part of the mask, never stamped ovals.
+      return d>.17 && !(d<.76&&relief[i]<.30) &&
+        !(fbm(bx/px(5),by/px(6),seed+38)>.71&&d<.6);
+    });
+    for(let xx=0;xx<w;xx++)for(let yy=h-1;yy>=0;yy--)if(shapeHas(foliage,x+xx,y+yy)) {
+      canopyLower[x+xx]=Math.max(canopyLower[x+xx],y+yy);break;
+    }
+    // Keep the branch-grown silhouette, but do not differentiate its multi-octave noise.
+    // Fine derivatives + quantized depth terraces produced the oblique shimmer/banding.
+    const clumpRng=makeRng(seed+93),big=[],medium=[];
+    for(let k=0;k<path.length-1;k++) {
+      const a=path[k],b=path[k+1],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/px(30)));
+      for(let j=0;j<steps;j++) {
+        const t=(j+.25)/steps;
+        big.push({x:a[0]+(b[0]-a[0])*t+clumpRng.range(-px(7),px(7)),
+          y:a[1]+(b[1]-a[1])*t-px(8)+clumpRng.range(-px(7),px(7)),
+          rx:rx*clumpRng.range(.85,1.15),ry:ry*clumpRng.range(.85,1.15)});
+      }
+    }
+    // Leaf puffs: overlapping domes on a jittered grid; the highest dome owns a pixel, so clumps overlap like a
+    // cauliflower with their own lit crescent, not Voronoi facets. Edges are warped so no puff reads as a circle.
+    const cellX=px(11),cellY=px(9),cols=Math.ceil((w+cellX*2)/cellX),rows=Math.ceil((h+cellY*2)/cellY);
+    for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++)
+      medium.push({x:x-cellX+(gx+clumpRng.range(.1,.9))*cellX,y:y-cellY+(gy+clumpRng.range(.1,.9))*cellY,
+        rx:cellX*clumpRng.range(.85,1.3),ry:cellY*clumpRng.range(.85,1.4),bias:clumpRng.range(-.15,.15)});
+    const normalX=new Float32Array(w*h),normalY=new Float32Array(w*h),facing=new Float32Array(w*h),subY=new Float32Array(w*h);
+    const tones=new Uint8Array(w*h),owner=new Uint16Array(w*h);
+    for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++) {
+      const bx=x+xx,by=y+yy,i=yy*w+xx;
+      if(!shapeHas(foliage,bx,by))continue;
+      let score=Infinity,dx=0,dy=0,weight=0;
+      for(const c of big) {
+        const u=(bx-c.x)/c.rx,v=(by-c.y)/c.ry,q=u*u+v*v;
+        const influence=Math.exp(-q*1.5);
+        dx+=u*influence;dy+=v*influence;weight+=influence;
+      }
+      dx/=weight||1;dy/=weight||1;
+      const majorFacing=dx*.22-dy*.85+.30*(valueNoise(bx/px(25),by/px(21),seed+112)-.5);
+      score=Infinity;let mx=0,my=0,top=-1;
+      const wbx=bx+px(2.6)*(valueNoise(bx/px(5),by/px(5),seed+301)-.5)*2,wby=by+px(2.6)*(valueNoise(bx/px(5)+9,by/px(5),seed+302)-.5)*2;
+      const gx0=Math.floor((wbx-(x-cellX))/cellX),gy0=Math.floor((wby-(y-cellY))/cellY);
+      for(let gy=Math.max(0,gy0-2);gy<=Math.min(rows-1,gy0+2);gy++)for(let gx=Math.max(0,gx0-2);gx<=Math.min(cols-1,gx0+2);gx++) {
+        const k=gy*cols+gx,c=medium[k],u=(wbx-c.x)/c.rx,v=(wby-c.y)/c.ry,q=u*u+v*v;
+        const hgt=q<1?Math.sqrt(1-q)+c.bias:-1;
+        if(hgt>top){top=hgt;owner[i]=k+1;mx=u;my=v;score=q;}
+      }
+      if(top<0){owner[i]=0;mx=0;my=-.2;}
+      const nx=dx*.28+mx*.16,ny=dy*.38+my*.18,inv=1/Math.sqrt(1+nx*nx+ny*ny);
+      normalX[i]=nx*inv;normalY[i]=ny*inv;facing[i]=majorFacing;subY[i]=my;
+      // Three large, calm value groups; the sub-clump's upper lip softens the terminator.
+      const light=majorFacing*.7+.55*(mx*.55-my*.85)+(top>0?.25*(top-.55):0);
+      tones[i]=light<-.22?0:light<.2?1:2;
+    }
+    const leafForm={kind:'foliage-clumps',at(bx,by,F){
+      flat.at(bx,by,F);const i=(by-y)*w+bx-x;
+      F.nx=normalX[i];F.ny=normalY[i];F.dz=0;return true;
+    }};
     const crownPB=createSprite(W,H,{z:Z.tree-.024});
-    const base=shapeBlob(bx,by,Math.round(brx*.8),Math.round(bry*.8),{amp:.2,lobes:5+shelf%3,seed:SEED+shelf*13});
-    const crownForm=formRound({of:'dome',box:[base.x,base.y,base.w,base.h],bands:4,
-      cut:[.15,.45,.78],tilt:[.8,.35,-.15,-.55],light:lightVector});
-    const flowerMaterial=mat('pink',{body:1,occ:OCC_CAST,light:{transl:NIGHT?.15:.35}});
-    paint(crownPB,base,crownForm,flowerMaterial,Z.tree-.024-shelf*.0003);
-    // Round 3: many small domed blossom clusters; each is lit as its own dome and takes its ramp step from where it
-    // sits against the key (lit crowns pale, underside deep), so texture follows the canopy's form.
-    const total=count*3;
-    for(let j=0;j<total;j++) {
-      const angle=j*2.399+shelf*.4,rad=j%4===0?bloomRng.range(.9,1.08):Math.sqrt((j+.5)/total)*.95;
-      const dx=Math.cos(angle)*rad,dy=Math.sin(angle)*rad;
-      const cx=bx+I(dx*brx),cy=by+I(dy*bry);
-      const rx=Math.max(2,I(bloomRng.range(2,4.4)*unit)),ry=px(bloomRng.int(2,3));
-      const s=shapeBlob(cx,cy,rx,ry,{amp:.3,lobes:5,seed:SEED+shelf*100+j});
-      const lit=dx*lightVector[0]+dy*lightVector[1]+bloomRng.range(-.22,.22);
-      const body=lit>.42?3:lit<-.3?0:lit<.05?1:2;
-      const local=formRound({of:'dome',box:[s.x,s.y,s.w,s.h],bands:3,light:lightVector});
-      paint(crownPB,s,local,mat('pink',{body,occ:body===0?OCC_CAST:0,light:{transl:NIGHT?.15:.35}}),Z.tree-.025-shelf*.0003);
+    const clumpTone=F=>tones[(F.y-y)*w+F.x-x]-2;
+    paint(crownPB,foliage,leafForm,mat('pink',{body:2,pattern:clumpTone,occ:OCC_CAST,
+      light:{transl:NIGHT?.18:.30}}),Z.tree-.024-shelf*.0003);
+    // One pixel, on the lower side of selected sub-clump boundaries; no peppered cavities.
+    const crevices=shapeFn(x,y,w,h,(bx,by)=>{
+      const i=(by-y)*w+bx-x;
+      return owner[i]&&subY[i]>.12&&facing[i]>-.2&&facing[i]<.9&&owner[i]%3!==0&&
+        ((bx<x+w-1&&owner[i+1]&&owner[i]!==owner[i+1])||
+         (by<y+h-1&&owner[i+w]&&owner[i]!==owner[i+w]));
+    });
+    const creviceTone=F=>Math.max(0,tones[(F.y-y)*w+F.x-x]-1);
+    paint(crownPB,crevices,leafForm,mat('pink',{body:0,pattern:creviceTone}),Z.tree-.025,foliage);
+    const rims=shapeFn(x,y,w,h,(bx,by)=>{
+      const i=(by-y)*w+bx-x;
+      return facing[i]>.1&&shapeHas(foliage,bx,by)&&
+        (!shapeHas(foliage,bx+1,by)||!shapeHas(foliage,bx,by-1)||
+         (by>y&&subY[i]<-.20&&owner[i]%3===0&&owner[i-w]&&owner[i]!==owner[i-w]));
+    });
+    paint(crownPB,rims,leafForm,mat('pink',{body:3,light:{transl:.4}}),Z.tree-.025,foliage);
+    // Fine shoots follow the bough's tangent, poking through its broken edge and open windows.
+    for(let k=0;k<path.length;k++) {
+      const a=path[k],b=path[Math.min(k+1,path.length-1)],direction=k===path.length-1?path[k-1]:b;
+      const sign=k===path.length-1?-1:1,dx=(direction[0]-a[0])*sign,dy=(direction[1]-a[1])*sign;
+      for(let j=0;j<3;j++) {
+        const tx=a[0]+dx*flowers.range(.05,.42)+px(flowers.range(-8,8));
+        const ty=a[1]+dy*flowers.range(.05,.42)-px(flowers.range(9,23));
+        const twig=shapeCurve([[a[0],a[1]],[I((a[0]+tx)/2),I((a[1]+ty)/2)+px(2)],[I(tx),I(ty)]],{closed:false,width:1,tension:.3});
+        // Only the branch's exposed continuation is visible, never dark marks on closed foliage.
+        const openings=shapeFn(twig.x,twig.y,twig.w,twig.h,(bx,by)=>!shapeHas(foliage,bx,by));
+        paint(crownPB,twig,formPlane({yaw:-25}),mat('bark',{body:2}),Z.tree-.025,openings);
+      }
+    }
+    // Separated 3-6 blossom sprays follow the clump surface and branch tangent.
+    const count=I(w*h/(px(10)*px(10))),sprays=[];
+    for(let j=0;j<count;j++) {
+      const cx=flowers.int(x,x+w-1),cy=flowers.int(y,y+h-1);
+      if(!shapeHas(foliage,cx,cy))continue;
+      const f=facing[(cy-y)*w+cx-x],lit=f>-.05;
+      if(flowers()>(lit?.97:.12)||sprays.some(p=>(p[0]-cx)**2+(p[1]-cy)**2<px(7.5)**2))continue;
+      sprays.push([cx,cy]);
+      let tx=1,ty=-.4,nearest=Infinity;
+      for(let k=0;k<path.length-1;k++){
+        const a=path[k],b=path[k+1],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)||1;
+        const along=clamp(((cx-a[0])*dx+(cy+px(8)-a[1])*dy)/(length*length),0,1);
+        const distance=(cx-a[0]-along*dx)**2+(cy+px(8)-a[1]-along*dy)**2;
+        if(distance<nearest){nearest=distance;tx=dx/length;ty=dy/length;}
+      }
+      const n=flowers.int(3,6);
+      for(let k=0;k<n;k++) {
+        const along=(k-(n-1)*.5)*px(3),across=flowers.range(-px(3),px(3));
+        const bx=cx+I(along*tx-across*ty),by=cy+I(along*ty+across*tx),size=flowers.int(2,3);
+        const flower=shapeRect(bx,by,size,size===3?2:size);
+        paint(crownPB,flower,leafForm,{ramp:[lit?(NIGHT?0xf2b4d0:0xffbfd0):(NIGHT?0xb0638f:0xe2819f)],body:0,emis:NIGHT?36:30,light:{transl:.25}},Z.tree-.026,foliage);
+        if(lit)paint(crownPB,shapeRect(bx+size-1,by,1,1),leafForm,
+          {ramp:[BLOSSOM_WHITE],body:0,emis:NIGHT?24:0,light:{transl:.25}},Z.tree-.027,foliage);
+      }
       paintedBlossoms++;
-      if(lit>.15&&j%5===0)blossomGlints.push({x:cx,y:cy,shelf,phase:bloomRng(),hold:2+j%3});
-      if(lit>.1&&j%3===0)paint(crownPB,shapeEllipse(cx+1,cy-1,1,1),formFlat(),mat('pink',{body:3,light:{transl:.3}}),Z.tree-.0255-shelf*.0003);
     }
-    // Small hanging sprays and a few single five-petal silhouettes at the open margins.
-    for(let j=0;j<5;j++) {
-      const angle=bloomRng.range(.15,2.9),cx=bx+I(Math.cos(angle)*brx*1.02),cy=by+I(Math.sin(angle)*bry)+px(bloomRng.int(2,5));
-      const blossom=shapePoly([cx-px(2),cy,cx-1,cy-px(2),cx+1,cy-1,cx+px(2),cy,cx+1,cy+px(2),cx-1,cy+1]);
-      paint(crownPB,blossom,formRound({of:'dome',box:[cx-px(2),cy-px(2),px(5),px(5)],bands:3,light:lightVector}),
-        mat('pink',{body:j===0?3:2,light:{transl:.25}}),Z.tree-.027-shelf*.0003);
-    }
-    const x=Math.max(0,I(bx-brx*1.16)-px(5)),y=Math.max(0,I(by-bry*1.18)-px(5));
-    const w=Math.min(W-x,I(brx*2.32)+px(12)),h=Math.min(H-y,I(bry*2.36)+px(15));
-    bakeOcclusion(crownPB,{reach:2,gap:6,levels:2,contact:.25,crevice:.2});
-    crownArt.push({art:liftArt(crownPB,x,y,w,h),x,y,shelf,cy:by});
+    // Painted underside/crevice groups already supply occlusion. Per-flower AO speckles the crown.
+    crownArt.push({art:liftArt(crownPB,x,y,w,h),x,y,shelf,cy:y+h/2});
   }
-  for(const[fx,fy]of[[.31,.24],[.41,.29],[.275,.46],[.165,.43],[.43,.16]]) {
-    const twig=shapeCurve(pts([[fx-.025,fy+.025],[fx,fy],[fx+.018,fy-.015]]),{width:t=>(2-t)*unit,tension:.35});
-    paint(pb,twig,formRelief({shape:twig,round:px(2),bulge:.3}),bark,Z.tree-.03);
-    for(const[dx,dy]of[[0,0],[3,-2],[-2,2]])paint(pb,shapeEllipse(X(fx)+px(dx),Y(fy)+px(dy),px(2),1),
-      formFlat(),mat('pink',{body:3,light:{transl:.25}}),Z.tree-.032);
-  }
+  for(let bx=X(.12);bx<Math.min(W,X(.49));bx+=px(5))
+    if(canopyLower[bx]>Y(.20)&&canopyLower[bx]<Y(.58))canopyEmit.push([bx,canopyLower[bx]+1]);
   bakeOcclusion(pb,{reach:2,gap:6,levels:2,contact:.25,crevice:.2});
 }
 
@@ -539,20 +721,20 @@ const STAGES=[
   {name:'05-sakura-forms',paint:c=>treePaint(c.layers.tree)},
 ];
 
-// Motion is a closed score: 360 held frames, evaluated from time, never integrated.
+// Engine motion is a closed score: 720 ticks, evaluated from time, never integrated.
 const TAU=Math.PI*2;
 function clock(t) {return mod(I(t*60),720)/60;}
-function heldTime(t) {return Math.floor(mod(I(t*60),720)/2)/30;}
+function heldTime(t) {return clock(t);}
 function breeze(t,lag=0) {
   return .72*Math.sin(TAU*(t-lag)/6)+.28*Math.sin(TAU*(t-lag)/12);
 }
 function crownShift(shelf,y,t) {
-  return Math.min(2,S.px(2))*breeze(t,.55+shelf*.09)*(1-.10*shelf/7);
+  return Math.min(1,S.len(1))*breeze(t,.55+shelf*.09)*(1-.10*shelf/7);
 }
-function crownLift(shelf,t) {return S.len(.7)*breeze(t,.9+shelf*.09);}
+function crownLift(shelf,t) {return Math.min(1,S.len(.6))*breeze(t,.9+shelf*.09);}
 function canopyPush(y,t) {
   const height=clamp(1-y/Y(.94),0,1);
-  return Math.min(2,S.px(2))*height*(.86*breeze(t,height*.8)+.14*breeze(t,height*.8+.55));
+  return Math.min(1,S.len(1))*height*(.86*breeze(t,height*.8)+.14*breeze(t,height*.8+.55));
 }
 const starRng=rng.fork(100), stars=Array.from({length:NIGHT?clamp(I(W*.60),90,380):0},(_,i)=>({
   x:starRng.int(2,Math.max(2,W-3)),y:starRng.int(3,Y(.38)),bright:i%29===0,
@@ -568,26 +750,6 @@ const rippleRng=rng.fork(110),pathStrokes=Array.from({length:96},(_,i)=>{
   return {x,y,len:clamp(S.px(rippleRng.range(4,14)),3,14),
     dx:rippleRng.range(-1,1),width:rippleRng.range(.25,.8),phase:rippleRng(),period:i%3===0?6:12};
 });
-const petalRng=rng.fork(200),petals=Array.from({length:108},(_,i)=>{
-  const band=i<24?0:i<72?1:2,period=band===0?12:band===1?6:4;
-  const index=band===0?i:band===1?i-24:i-72,count=band===0?24:band===1?48:36;
-  const x0=i>=104?X(.43):X(petalRng.range(-.015,.46));
-  const y0=i>=104?Y([0,.045,.15,.20][i-104]):Y(petalRng.range(.015,.43));
-  const lands=band===1&&i%3===0;
-  let lx=X(petalRng.range(.42,.80)),ly=Y(petalRng.range(.83,.94));
-  // Landings are fixed to the real river mask; no collision history survives a seek.
-  while(!inRiver(lx,ly)||lx<x0+X(.12)){lx=petalRng.int(X(.35),X(.85));}
-  return {band,period,x0,y0,phase:mod((index+.35)/count+petalRng.range(-.002,.002),1),
-    flutter:petalRng(),lands,lx,ly,travelX:lands?lx-x0:W+S.px(5)-x0,
-    travelY:lands?ly-y0:i>=104?Y([.24,.25,.32,.27][i-104]):(band===0?Y(.61):H+S.px(4))-y0,
-    size:band===0?clamp(S.px(2),1,2):band===1?clamp(S.px(3),2,3):clamp(S.px(4),3,4),
-    x:0,y:0,age:0,width:1,frame:0,alpha:1,color:2,ripple:0,landed:false};
-});
-const FIREFLY_COLOR=hexToLinear(0xf2da84);
-const flies=Array.from({length:NIGHT?10:0},(_,i)=>({
-  x0:X(.10+i*.085),y0:Y(.77+(i%4)*.045),phase:i/10, x:0,y:0,level:0,
-  light:{x:0,y:0,radius:S.px(15),color:FIREFLY_COLOR,intensity:0,soft:true,kind:'point',gi:0},
-}));
 const celestialLight={x:source.x,y:source.y,radius:source.r*1.6,
   color:hexToLinear(P.disc),intensity:0,soft:true,kind:'point',gi:0};
 const duskWaterLight={x:SUN.x,y:line+px(8),radius:W*.8,
@@ -595,65 +757,33 @@ const duskWaterLight={x:SUN.x,y:line+px(8),radius:W*.8,
 const FX_SKY={blend:'alpha',lit:false,z:.965,on:null};
 const FX_SOURCE={blend:'add',lit:false,z:.965,on:null};
 const FX_WATER={blend:'alpha',lit:false,z:.54,on:[.53,.96]};
-const FX_PETALS=[.835,.245,.12].map(z=>({blend:'alpha',lit:false,z,on:null}));
-const FX_CROWN={blend:'alpha',lit:false,z:.225,on:null};
-const FLY_BODY=makeStyle({z:.12,occ:0,emis:115,emisGI:0,shade:'flat'});
 let active, app;
 function makeMovers(baked,events) {
   const life=createLife({events,view:[W,H],seed:SEED,loop:T,layers:LAYERS});
   const air=life.add(fieldOf((x,y,t,out)=>{
     out[0]=S.len(2)*breeze(heldTime(t),y/H*.6);out[1]=0;
-  },{hz:30}));
+  },{hz:60}));
   const treeAir=life.add(fieldOf((x,y,t,out)=>{
     out[0]=canopyPush(y,heldTime(t));out[1]=0;
-  },{hz:30}));
+  },{hz:60}));
   const cloudParts=cloudArt.map(c=>({...c,part:life.add(createPart({layer:baked.buffers.sky,name:'sky',art:c.art,x:c.x,y:c.y,pivot:[0,0],angles:0}))}));
   const mistParts=mistArt.map(m=>({...m,part:life.add(createPart({layer:baked.buffers[m.name],name:m.name,art:m.art,x:m.x,y:m.y,pivot:[0,0],angles:0}))}));
   const warps=[];
   for(const name of['sky','far','range','hills'])warps.push(life.add(createWarp({layer:baked.buffers[name],name,
-    x:0,y:line+2,w:W,h:H-line-2,field:air,pin:'none',amp:S.px(2),hz:30,heal:false})));
+    x:0,y:line+2,w:W,h:H-line-2,field:air,pin:'none',amp:S.px(2),hz:60,heal:false})));
   // A single continuous bend keeps branch joints attached; height supplies the lag of each crown.
   warps.push(life.add(createWarp({layer:baked.buffers.tree,name:'tree',x:0,y:0,w:Math.max(1,X(.53)),h:Y(.96),
-    field:treeAir,pin:'none',amp:2,hz:30,heal:false})));
+    field:treeAir,pin:'none',amp:2,hz:60,heal:false})));
   const crownParts=crownArt.map(c=>({...c,part:life.add(createPart({layer:baked.buffers.tree,name:'tree',art:c.art,x:c.x,y:c.y,pivot:[0,0],angles:0}))}));
   const bankPetalParts=bankPetalArt.map(p=>({...p,part:life.add(createPart({layer:baked.buffers.bank,name:'bank',art:p.art,x:p.x,y:p.y,pivot:[0,0],angles:0}))}));
   for(const g of grassArt) {
-    const grassAir=life.add(fieldOf((x,y,t,out)=>{out[0]=breeze(heldTime(t),g.phase);out[1]=0;},{hz:30}));
+    const grassAir=life.add(fieldOf((x,y,t,out)=>{out[0]=breeze(heldTime(t),g.phase);out[1]=0;},{hz:60}));
     warps.push(life.add(createWarp({layer:baked.buffers.bank,name:'bank',art:g.art,x:g.x,y:g.y,
-      field:grassAir,pin:'bottom',amp:1,hz:30,heal:false})));
+      field:grassAir,pin:'bottom',amp:1,hz:60,heal:false})));
   }
-  return{life,air,treeAir,cloudParts,mistParts,crownParts,bankPetalParts,warps};
-}
-function petalAt(p,t,out=p) {
-  const age=mod(t/p.period+p.phase,1),fall=p.lands?.73:1,q=Math.min(age/fall,1);
-  // The integral of the shared wind gives gust speed changes without Euler drift.
-  const gust=S.len(3)*(.72*6/TAU*(1-Math.cos(TAU*t/6))+.28*12/TAU*(1-Math.cos(TAU*t/12)));
-  const tumble=t*(p.band===0?2/3:p.band===1?1:2)+p.flutter;
-  const flutter=Math.sin(TAU*tumble);
-  out.age=age;out.landed=p.lands&&age>=fall;
-  if(out.landed){
-    const drift=(age-fall)/(1-fall);
-    out.x=p.lx+drift*S.len(24);out.y=p.ly+drift*S.len(7);
-    out.ripple=clamp((age-fall)*p.period/.65,0,1);
-  }else{
-    // Envelope pins both ends to the emission/landing point, including the gust contribution.
-    const envelope=Math.sin(Math.PI*q);
-    out.x=p.x0+q*p.travelX+envelope*(gust+S.len(p.band===0?2:5)*flutter);
-    out.y=p.y0+q*p.travelY+envelope*S.len(2)*Math.sin(TAU*(t+p.flutter));
-    out.ripple=0;
-  }
-  out.width=Math.abs(flutter)>.48?p.size:1;
-  out.frame=mod(Math.floor(t*(p.band===0?4:8)+p.flutter*4),4);
-  out.color=clamp(I(1.5+Math.cos(TAU*tumble-Math.atan2(lightVector[1],lightVector[0]))),1,3);
-  out.alpha=clamp(Math.min(age/.025,(1-age)/.035),0,1);
-  return out;
-}
-function flyAt(f,t,out=f) {
-  const phase=TAU*f.phase;
-  out.x=f.x0+S.len(15)*Math.sin(TAU*t/6+phase)+S.len(4)*breeze(t);
-  out.y=f.y0+S.len(9)*Math.sin(TAU*t/4+phase)-S.len(5)*Math.sin(TAU*t/12+phase);
-  out.level=Math.pow(.5+.5*Math.sin(TAU*t/3+phase),2);
-  return out;
+  const smokeParts=smokeArt.map(s=>({...s,part:life.add(createPart({layer:baked.buffers.hills,name:'hills',art:s.art,x:s.x,y:s.y,pivot:[0,0],angles:0}))}));
+  const boatPart=boatArt?life.add(createPart({layer:baked.buffers.bank,name:'bank',art:boatArt.art,x:boatArt.x,y:boatArt.y,pivot:[0,0],angles:0})):null;
+  return{life,air,treeAir,cloudParts,mistParts,crownParts,bankPetalParts,smokeParts,boatPart,warps};
 }
 function pose(t) {
   const held=heldTime(t);
@@ -663,8 +793,8 @@ function pose(t) {
   }
   for(const c of active.crownParts)c.part.moveTo(c.x+crownShift(c.shelf,c.cy,held),c.y+crownLift(c.shelf,held));
   for(const p of active.bankPetalParts)p.part.moveTo(p.x+I(breeze(held,p.phase)),p.y);
-  for(const p of petals)petalAt(p,held);
-  for(const f of flies)flyAt(f,held);
+  if(active.boatPart)active.boatPart.moveTo(boatArt.x,boatArt.y+I(Math.sin(TAU*held/6)));
+  for(const s of active.smokeParts)s.part.moveTo(s.x+I(S.len(2)*breeze(held,s.phase)),s.y);
   return held;
 }
 function wetStroke(fx,x,y,w,color,alpha) {
@@ -674,18 +804,6 @@ function wetStroke(fx,x,y,w,color,alpha) {
     const wet=q<x+w&&q>=0&&q<W&&inRiver(q,y);
     if(wet&&start<0)start=q;
     if(!wet&&start>=0){fx.rect(start,y,q-start,1,color,alpha);start=-1;}
-  }
-}
-function drawPetals(fx,band) {
-  fx.style(FX_PETALS[band]);
-  for(const p of petals){
-    if(p.band!==band||p.alpha<=0||p.landed)continue;
-    const x=I(p.x),y=I(p.y),w=p.width,h=p.band===0?1:Math.max(1,p.size-1),color=P.pink[p.color];
-    // Four solid tumble poses (face-on, narrow, rotated, edge-on): no L-shaped corners, which read as stray pixels.
-    if(p.frame===0)fx.rect(x,y,w,h,color,p.alpha);
-    else if(p.frame===1)fx.rect(x,y,Math.max(1,w-1),h+1,color,p.alpha);
-    else if(p.frame===2)fx.rect(x,y,h,w,color,p.alpha);
-    else fx.rect(x,y,w+1,1,color,p.alpha);
   }
 }
 function drawAtmosphere(r,t,application) {
@@ -700,59 +818,25 @@ function drawAtmosphere(r,t,application) {
     else fx.pixel(s.x,s.y,color,.85);
   }
   for(const d of dustGlints)if(mod(frame+d.phase,90)<9)fx.pixel(d.x,d.y,d.color,.6);
-  if(NIGHT){
-    const age=t-7.8;
-    if(age>=0&&age<.7){
-      for(let j=7;j>=0;j--){
-        const u=clamp(age/.7-j*.027,0,1),x=I(X(.53)+X(.22)*u),y=I(Y(.09)+Y(.15)*u);
-        fx.rect(x,y,Math.max(1,S.px(j===0?3:2)),1,STAR[j===0?2:1],(1-j/8)*(1-age/.7));
-      }
-    }
-  }else{
-    // Three birds cross in formation; an 8-pose clock gives four complete flaps each second.
-    const wing=mod(Math.floor(t*8),2)===0?-S.px(2):1,span=clamp(S.px(3),2,3);
-    for(let i=0;i<3;i++){
-      const age=mod(t/12+i*.23,1),x=I(-px(8)+(W+px(16))*age),y=I(Y(.13+i*.027)+S.len(3)*Math.sin(TAU*(t/6+i*.1)));
-      fx.line(x-span,y+wing,x,y,1,P.hills[0],.9);fx.line(x,y,x+span,y+wing,1,P.hills[0],.9);
-    }
-  }
   celestialLight.intensity=(NIGHT?.025:.035)*(1+.12*Math.sin(TAU*t/6));
   r.addLight(celestialLight);
   // Only the disc emits: the renderer supplies the breathing bloom around its edge.
   fx.style(FX_SOURCE);
   fx.circle(source.x,source.y,source.r,P.disc,.045+.02*Math.sin(TAU*t/6));
-  drawPetals(fx,0);
   fx.style(FX_WATER);
   for(const s of pathStrokes){
     const dx=S.len(2)*Math.sin(TAU*(t/s.period+s.phase))+.6*S.len(1)*breeze(t,s.y/H);
-    const sparkle=Math.sin(TAU*(t/3+s.phase))>.78;
-    wetStroke(fx,s.x+dx,s.y,s.len,P.water[sparkle?4:3],sparkle?.72:.48);
+    wetStroke(fx,s.x+dx,s.y,s.len,P.water[3],.40);
     const spread=S.len(5)+(s.y-line)*.23;
     const x=source.x+s.dx*spread+dx,w=clamp(I(spread*s.width),3,S.px(14));
-    wetStroke(fx,x-I(w/2),s.y,w,sparkle?P.disc:P.water[4],sparkle?.72:.42);
+    wetStroke(fx,x-I(w/2),s.y,w,P.water[4],.34);
   }
-  for(const p of petals)if(p.landed){
-    if(p.ripple<1){
-      const rx=I(1+S.len(7)*p.ripple),ry=I(1+S.len(2)*p.ripple),x=I(p.lx),y=I(p.ly);
-      // A four-run, one-pixel elliptical ring, clipped to the actual water.
-      wetStroke(fx,x-rx+1,y-ry,2*rx-1,P.water[4],.7*(1-p.ripple));
-      wetStroke(fx,x-rx+1,y+ry,2*rx-1,P.water[4],.7*(1-p.ripple));
-      wetStroke(fx,x-rx,y,1,P.water[4],.7*(1-p.ripple));wetStroke(fx,x+rx,y,1,P.water[4],.7*(1-p.ripple));
-    }
-    wetStroke(fx,p.x,p.y,p.size,P.pink[2],p.alpha*.9);
-  }
-  drawPetals(fx,1);
-  fx.style(FX_CROWN);
-  for(const b of blossomGlints)if(mod(frame+I(b.phase*360),b.hold*15)<b.hold){
-    fx.pixel(I(b.x+crownShift(b.shelf,b.y,t)),I(b.y+crownLift(b.shelf,t)),P.pink[3],.9);
-  }
-  drawPetals(fx,2);
-  r.batch.style(FLY_BODY);
-  for(const f of flies){
-    const x=I(f.x),y=I(f.y),light=f.light;
-    fx.pixel(x,y,0xf2da84,.15+.85*f.level);
-    r.batch.rect(x,y,1,1,0xf2da84);
-    light.x=x;light.y=y;light.intensity=.03+.27*f.level;r.addLight(light);
+  for(const l of storyLights)r.addLight(l);
+  if(boatArt){
+    const bob=I(Math.sin(TAU*t/6)),lx=boatArt.x+boatArt.lx,ly=boatArt.y+boatArt.ly+bob;
+    boatArt.light.y=ly;r.addLight(boatArt.light);
+    for(let j=0;j<6;j++)wetStroke(fx,lx-px(2)+I(S.len(2)*Math.sin(TAU*t/6+j)),
+      boatArt.waterY+bob+px(3+j*2),px(4+j*.8),j%2?P.wood[3]:0xe8d8a2,.40-j*.05);
   }
   if(!NIGHT)r.addLight(duskWaterLight);
   fx.resetStyle();
@@ -772,8 +856,8 @@ function sceneFactory(application) {
   }
   const scene={camera,
     enter(){
-      if(active){for(const k of [...active.warps,...active.cloudParts.map(c=>c.part),...active.mistParts.map(m=>m.part),...active.crownParts.map(c=>c.part),...active.bankPetalParts.map(p=>p.part)].reverse())k.remove();}
-      cloudArt.length=mistArt.length=grassArt.length=bankPetalArt.length=crownArt.length=blossomGlints.length=0;reflectionPixels=paintedBlossoms=0;
+      if(active){for(const k of [...active.warps,...active.cloudParts.map(c=>c.part),...active.mistParts.map(m=>m.part),...active.crownParts.map(c=>c.part),...active.bankPetalParts.map(p=>p.part),...active.smokeParts.map(p=>p.part),active.boatPart].filter(Boolean).reverse())k.remove();}
+      cloudArt.length=mistArt.length=grassArt.length=bankPetalArt.length=crownArt.length=smokeArt.length=storyLights.length=canopyEmit.length=0;boatArt=null;reflectionPixels=paintedBlossoms=0;
       const baked=bakeScene({layers:LAYERS,stages:STAGES,view:[W,H],size:[W,H],seed:SEED});
       application.renderer.setEnvironment(ENV);application.renderer.preloadPalette('valley');application.setLayers(baked);
       active={...makeMovers(baked,application.events),baked};step(0);
@@ -786,11 +870,11 @@ function sceneFactory(application) {
     },
     boxes:()=>[{name:'torii',x:I(X(.715)+clamp(X(.125),px(34),px(58))*.67)-px(10),y:Y(.627)-px(24),w:px(21),h:px(21)}],
     inspect:()=>({mood:MOOD,size:[W,H],seed:SEED,loop:T,tick,held,palette:paletteInfo.count,
-      planes:LAYERS.length,blossomClusters:paintedBlossoms,reflectionPixels,petals:petals.length,
-      fireflies:flies.length,stars:stars.length,skySteps:SKY.length,canopyMasses:shelves.length,
-      motionHz:30,shimmerRows:pathStrokes.length,clouds:cloudArt.length,mistBands:mistArt.length,
-      petalsByDepth:[24,48,36],landingPetals:petals.filter(p=>p.lands).length,
-      lightBudget:NIGHT?11:2,
+      planes:LAYERS.length,blossomClusters:paintedBlossoms,reflectionPixels,petals:0,overlayPetals:110,
+      fireflies:0,stars:stars.length,skySteps:SKY.length,canopyMasses:shelves.length,
+      motionHz:60,shimmerRows:pathStrokes.length,clouds:cloudArt.length,mistBands:mistArt.length,
+      petalsByDepth:[0,0,0],overlay:true,
+      lightBudget:storyLights.length+1+(NIGHT?1:2),
       bufferHash:bufferHash(),warnings:active.life.warnings,todo:[]}),
   };
   return scene;
@@ -802,6 +886,14 @@ function fitCanvas() {
   const scale=Math.ceil(Math.max(vw*dpr/W,vh*dpr/H));
   Object.assign(canvas.style,{position:'fixed',left:'50%',top:'50%',width:`${W*scale/dpr}px`,height:`${H*scale/dpr}px`,transform:'translate(-50%,-50%)'});
 }
+globalThis.__scene={W,H,mood:MOOD,seed:SEED,
+  scale:()=>Math.ceil(Math.max((globalThis.innerWidth||VW)*(globalThis.devicePixelRatio||1)/W,
+    (globalThis.innerHeight||VH)*(globalThis.devicePixelRatio||1)/H))/(globalThis.devicePixelRatio||1),
+  canopy:{x0:0,y0:0,x1:X(.51),y1:Y(.57),emit:canopyEmit},
+  river:{x0:X(.15),y0:line,x1:W,y1:H,
+    contains:(x,y)=>inRiver(x,y)&&!active.baked.buffers.bank.aux[(I(y)*W+I(x))*4]},source,
+  colors:{petals:[P.pink[3],BLOSSOM_WHITE,P.pink[3]],petalBack:P.pink[1],sparkle:P.disc,bird:P.hills[0],firefly:0xf2da84},
+};
 fitCanvas();
 app=await createApp({canvas,width:W,height:H,seed:SEED,scenes:{main:sceneFactory},initial:'main'});
 // On aspect changes rebuild at the newly required width, preserving mood/seed; explicit w,h lock test framing.
@@ -812,7 +904,7 @@ globalThis.addEventListener('resize',()=>{
 if(globalThis.__px){
   globalThis.__px.lab={mood:MOOD,regions:plan.regions,decisions:'DECISIONS.md',palette:paletteInfo.count,
     geometry:masses,riverShape,source,bufferHash,
-    trajectories:t=>({petals:petals.map(p=>petalAt(p,heldTime(t),{})),flies:flies.map(f=>flyAt(f,heldTime(t),{}))}),
+    trajectories:t=>({petals:[],flies:[],engineTime:heldTime(t)}),
     buffers:()=>active.baked.buffers,
   };
   globalThis.__px.life=()=>active.life.stats;

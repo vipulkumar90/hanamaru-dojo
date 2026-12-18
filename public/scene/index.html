@@ -13,6 +13,8 @@
     display: block; width: 100vw; height: 100vh; outline: none;
     image-rendering: pixelated; image-rendering: crisp-edges;
   }
+  #view { z-index: 0; }
+  #particles { position: fixed; inset: 0; z-index: 1; pointer-events: none; image-rendering: auto; }
   #err { display: none; position: fixed; left: 8px; bottom: 8px; color: #e66; font: 12px/1.4 monospace; white-space: pre-wrap; }
 </style>
 </head>
@@ -66,11 +68,11 @@
     reveal();
   }
 
-  // Even frame pacing. The scene's motion changes at most ~30 times a second, so rendering every display frame only
-  // burns GPU and, on 90-165 Hz screens with a 60 Hz fixed tick, produces uneven judder. Measure the display refresh,
-  // then hand the engine every Nth real frame so its cadence is a steady ~30 fps (60 Hz -> 30, 120 -> 30, 144 -> 28.8).
+  // Measure refresh, then hand the engine every Nth real frame for approximately 60 fps.
+  // Native-resolution particles retain the original vsync callback at the display's full refresh.
   function pace() {
     const real = window.requestAnimationFrame.bind(window), realCancel = window.cancelAnimationFrame.bind(window);
+    window.__sceneRAF = real; window.__sceneCancelRAF = realCancel;
     const pending = new Map(); let nextId = 1, frame = 0, step = 1, last = 0; const gaps = [];
     function tick(now) {
       real(tick);
@@ -79,7 +81,7 @@
         if (step === 1 && gap > 2 && gap < 100) gaps.push(gap);
         if (gaps.length === 30) {
           const sorted = gaps.slice().sort((a, b) => a - b);
-          step = Math.max(1, Math.round(1000 / sorted[15] / 30));
+          step = Math.max(1, Math.round(1000 / sorted[15] / 60));
         }
       }
       last = now;
@@ -99,6 +101,7 @@
     (function poll() {
       if (window.__px && window.__px.stats && ++seen > 8) {
         canvas.style.opacity = '1';
+        import('./particles.js').then(m => m.startParticles()).catch(e => console.error('Particle overlay:', e));
         setTimeout(() => { document.body.style.background = 'transparent'; }, 1200);
       } else setTimeout(poll, 100);
     })();
