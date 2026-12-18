@@ -9,6 +9,7 @@
      at device-pixel resolution. The canvas only has to fill the window; no fonts, no external files. */
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   canvas {
+    opacity: 0; transition: opacity 0.9s ease-out;
     display: block; width: 100vw; height: 100vh; outline: none;
     image-rendering: pixelated; image-rendering: crisp-edges;
   }
@@ -22,6 +23,8 @@
   // WebGL2 missing or the shader fails to link (seen on some Windows D3D11 setups): show a still frame of the scene
   // instead of an empty page. The parent app then still has art behind the panel, just not animated.
   const mood = new URLSearchParams(location.search).get('mood') === 'night' ? 'night' : 'dusk';
+  // Paint the still frame at once so the page is never empty while the engine compiles shaders; the live canvas fades in over it.
+  Object.assign(document.body.style, { background: 'url(fallback-' + mood + '.png) center / cover no-repeat', imageRendering: 'pixelated' });
   let shown = false;
   function stillFallback() {
     Object.assign(document.body.style, { background: 'url(fallback-' + mood + '.png) center / cover no-repeat', imageRendering: 'pixelated' });
@@ -55,7 +58,50 @@
   if (qs.get('force') === 'fallback') fallback();
   else {
     if (d3d11() && qs.get('q') !== 'high') { qs.set('q', 'low'); history.replaceState(null, '', '?' + qs); }
-    import('./main.js');
+    pace();
+    const still = new Image(); still.src = 'fallback-' + mood + '.png';
+    // Let the placeholder paint BEFORE main.js starts: shader compilation blocks this thread for seconds on D3D11.
+    Promise.race([still.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
+      .then(() => requestAnimationFrame(() => requestAnimationFrame(() => import('./main.js'))));
+    reveal();
+  }
+
+  // Even frame pacing. The scene's motion changes at most ~30 times a second, so rendering every display frame only
+  // burns GPU and, on 90-165 Hz screens with a 60 Hz fixed tick, produces uneven judder. Measure the display refresh,
+  // then hand the engine every Nth real frame so its cadence is a steady ~30 fps (60 Hz -> 30, 120 -> 30, 144 -> 28.8).
+  function pace() {
+    const real = window.requestAnimationFrame.bind(window), realCancel = window.cancelAnimationFrame.bind(window);
+    const pending = new Map(); let nextId = 1, frame = 0, step = 1, last = 0; const gaps = [];
+    function tick(now) {
+      real(tick);
+      if (last) {
+        const gap = now - last;
+        if (step === 1 && gap > 2 && gap < 100) gaps.push(gap);
+        if (gaps.length === 30) {
+          const sorted = gaps.slice().sort((a, b) => a - b);
+          step = Math.max(1, Math.round(1000 / sorted[15] / 30));
+        }
+      }
+      last = now;
+      if (++frame % step) return;
+      const run = [...pending]; pending.clear();
+      for (const [, cb] of run) cb(now);
+    }
+    real(tick);
+    window.requestAnimationFrame = (cb) => { const id = nextId++; pending.set(id, cb); return id; };
+    window.cancelAnimationFrame = (id) => { if (!pending.delete(id)) realCancel(id); };
+  }
+
+  // Fade the live canvas in once the engine has drawn a few frames (instead of popping in over the placeholder).
+  function reveal() {
+    let seen = 0;
+    const canvas = document.getElementById('view');
+    (function poll() {
+      if (window.__px && window.__px.stats && ++seen > 8) {
+        canvas.style.opacity = '1';
+        setTimeout(() => { document.body.style.background = 'transparent'; }, 1200);
+      } else setTimeout(poll, 100);
+    })();
   }
 </script>
 </body>
