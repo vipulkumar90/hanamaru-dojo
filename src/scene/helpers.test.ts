@@ -8,7 +8,7 @@ describe('scene helpers', () => {
     expect(moodFromTheme(undefined)).toBe('dusk')
   })
   it('builds the iframe url, pausing for Still / reduced motion', () => {
-    expect(sceneUrl('dusk', false)).toBe('/scene/index.html?mood=dusk&nohud=1&mute=1&q=auto')
+    expect(sceneUrl('dusk', false)).toBe('/scene2/index.html?mood=dusk')
     expect(sceneUrl('night', true)).toContain('&paused=1')
   })
   it('cycles and persists preferences, ignoring invalid values', () => {

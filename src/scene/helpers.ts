@@ -21,10 +21,9 @@ export function savePreference(value: ScenePreference, storage?: Pick<Storage, '
 export const nextPreference = (value: ScenePreference): ScenePreference =>
   value === 'live' ? 'still' : value === 'still' ? 'off' : 'live'
 
-/** The pixel-art scene is a self-contained page in public/scene, shown in an iframe behind the app. */
+/** The live wallpaper is a self-contained page in public/scene2 (pre-rendered pixel-art layers + WebGL2), shown in an iframe behind the app. */
 export function sceneUrl(mood: Mood, still: boolean): string {
-  // nohud/mute: no UI or sound from the engine; q=auto lets it lower its own quality on slow GPUs.
-  return `/scene/index.html?mood=${mood}&nohud=1&mute=1&q=auto${still ? '&paused=1' : ''}`
+  return `/scene2/index.html?mood=${mood}${still ? '&paused=1' : ''}`
 }
 
 /** Foreground "veil": Solid = normal panel, Glass = translucent, Hidden = art only. Device-local. */

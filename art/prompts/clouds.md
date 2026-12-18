@@ -1,0 +1,2 @@
+Use case: image-edit-layer
+From the attached pixel-art nightscape extract ONLY the clouds in the sky (all thin drifting clouds, including those near the moon and over the mountains) and place them at EXACTLY the same positions, sizes and pixel look on a perfectly flat solid pure green (#00FF00) background. Everything that is not a cloud (stars, moon, mountains, trees, bridge, water) becomes flat #00FF00. Hard pixel edges, no glow, no anti-aliasing against the green, do not redraw or recolour the clouds. Same framing and aspect ratio, nothing shifted or rescaled. No text.

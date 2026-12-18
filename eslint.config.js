@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'public/scene', 'scene-lab', '.wrangler', 'worker-configuration.d.ts'] },
+  { ignores: ['dist', 'public/scene2', 'scene-lab', '.wrangler', 'worker-configuration.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

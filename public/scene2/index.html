@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanamaru valley</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1230; }
+  /* The still frame shows at once; the live canvases fade in over it once textures are decoded. */
+  body { background-size: cover; background-repeat: no-repeat; image-rendering: pixelated; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; opacity: 0; transition: opacity .9s ease-out; pointer-events: none; }
+  canvas.on { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script>
+  const q = new URLSearchParams(location.search), mood = q.get('mood') === 'night' ? 'night' : 'dusk';
+  document.body.style.backgroundImage = 'url(still-' + mood + '.webp)';
+  document.body.style.backgroundPosition = (innerWidth < innerHeight ? '38%' : '50%') + ' 55%';
+</script>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
